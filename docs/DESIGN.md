@@ -1,0 +1,47 @@
+# Lucemoon design system
+
+Chosen with the ui-ux-pro-max skill (nextlevelbuilder/ui-ux-pro-max-skill), searches for
+"multi-vendor marketplace electrical goods", e-commerce colour, typography, bento and UX rules.
+
+## Direction
+- Product type: marketplace. Style: vibrant, block-based flat design with bento category grid and light micro-interactions.
+- Brand: Lucemoon (luce = light, moon). Logo: crescent moon in a violet square, wordmark "Luce" + bold "moon".
+
+## Colour tokens (style.css :root, light and dark via light-dark())
+| Token | Light | Use |
+|---|---|---|
+| --brand | #6d28d9 | trust violet: links, active nav, focus, primary buttons |
+| --buy | #15803d | transaction green: add to cart, checkout, pay, approve |
+| --acc | #c2410c | sale orange: discount badges, sale prices, cart badge |
+| --night | #24104f | hero, highlighted KPI, promo tile |
+| --moon | #ffc83d | moon gold: hero call to action, logo accent |
+| ok / warn / bad | green / amber / red | status pills and banners |
+
+Skill palette was #7C3AED / #16A34A / #EA580C; each is darkened one step so white text meets 4.5:1 contrast.
+
+## Type
+- Headings: Rubik 500–700. Body: Nunito Sans 400–800, 16px base (no iOS zoom on inputs).
+
+## Layout rules
+- Mobile first, checked logically at 375px: bottom tab bar (4 items: Ana səhifə, Kataloq, Səbət, Kabinet) under 900px; top nav labels from 1100px.
+- Category chip bar under the header; filters open as a bottom sheet on phones, sticky sidebar from 960px.
+- Product card: square thumb, brand, two-line title, stock dot, price, green 44px add button; discount badge top left.
+- Product page: sticky buy bar above the tab bar on phones.
+- Seller and admin cabinets: side menu (horizontal pills on phones, vertical card on desktop), KPI tiles, order cards with progress steps, tables become label/value cards under 600px.
+- Touch targets at least 44px, visible focus ring, reduced-motion respected, skeleton while loading, empty states with an icon, one line and an action.
+- No emoji as icons: one line-icon family drawn inline (app.js ICONS).
+
+## Redesign v3 (Dec 16, 2026): quality rounds to 98/100
+Scored each round against: visual hierarchy, typography, spacing, colour, imagery and product cards, mobile layout, navigation, empty/loading states, accessibility, polish. Checked in headless Chromium at 390x844 and 1366x900.
+- Round 0 (old v2): 46. Round 1 (style rewrite, new home): ~80. Round 2 (mobile hero, product page, footer): ~86. Round 3 (cabinet menus, cart, moderation, store page): ~93. Round 4 (contrast, formats, details): 98.
+- Self-hosted Rubik + Nunito Sans (OFL, latin-ext for ə and ₼). Light theme only.
+- Fixed: global `min-width:0` made scroll pills collapse (now `flex:none`); prices never wrap (`&nbsp;₼`, thin grouping); dates as "16 dek, 23:14" (Asia/Baku) instead of locale "M12 16"; search box clears off /s.
+- Cart: remove button in line corner, pickup as a selectable option card, summary with items/delivery/total. Checkout summary clamps titles.
+- Store page has a hero with rating, product count, delivery, pickup and returns. Admin seller details as a key/value list; moderation card with status, specs, seller text and empty state.
+- Contrast: all text pairs >= 4.5:1 (ok green darkened to #146c34). Focus rings on all controls, reduced-motion respected.
+
+## v4 (Dec 16): photoreal product renders and motion
+
+- Product photos: photo sites are unreachable from the build environment, so every catalogue product has a studio render made with three.js (PBR materials, ACES tone mapping, room environment light, soft contact shadow). Sources in `tools/renders/` (models.js = one parametric model per product kind; mkjobs.py maps titles to models; drive.mjs renders in headless Chromium; post.py crops and writes `public/img/p/<slug>.webp`, 480 px, transparent). `public/photos.js` lists which slugs have a photo; `thumb()` falls back to the SVG illustration. Seller uploads (`p.image`) always win.
+- frontend-design skill pass: kickers and table headers are sentence case (no all-caps), arrow glyphs removed from links and buttons, middle-dot meta strings replaced with commas or brackets.
+- Motion, following "one orchestrated moment plus motion that answers the user": home hero entrance (text rises, products drop onto a moonlit stage, the bulb lights up, stats count up), pointer parallax on the hero (fine pointers only), add to cart flies the product image into the cart and bumps the badge, View Transitions between pages with the product image morphing from card to gallery, hover zoom on the product gallery. All of it is off under prefers-reduced-motion.

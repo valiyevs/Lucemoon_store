@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a0f3d">
+<meta name="description" content="Lucemoon: elektrik malları marketpleysi. Kabel, avtomat, rozetka, işıqlandırma, alətlər və günəş enerjisi bir neçə mağazadan bir səbətlə.">
+<title>Lucemoon</title>
+<link rel="preload" href="fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/onest-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="demoBar"></div>
+<header class="top">
+  <div class="wrap bar">
+    <a class="logo" href="#/" data-go="/" aria-label="Lucemoon, ana səhifə"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span><span class="word">Luce<b>moon</b></span></a>
+    <form class="search" id="searchForm" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Məhsul, brend, part nömrəsi, EAN" aria-label="Axtarış" enterkeyhint="search"><button aria-label="Axtar">Axtar</button></form>
+    <nav class="nav" id="nav" aria-label="Hesab"></nav>
+  </div>
+  <nav class="catbar" id="catbar" aria-label="Kateqoriyalar"><div class="wrap"></div></nav>
+</header>
+<main class="wrap" id="view"><div class="sk-grid"><i></i><i></i><i></i><i></i></div></main>
+<footer class="foot"><div class="wrap"><div class="cols4">
+  <div class="about"><a class="logo" href="#/" data-go="/" aria-label="Lucemoon, ana səhifə"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span><span class="word">Luce<b>moon</b></span></a><p>Elektrik malları marketpleysi: yoxlanmış mağazalar, texniki göstəricilərə görə axtarış və bir səbətdə bir neçə mağaza.</p></div>
+  <nav aria-label="Alıcılara"><h4>Alıcılara</h4><a href="#/s" data-go="/s">Kataloq</a><a href="#/cart" data-go="/cart">Səbət</a><a href="#/track" data-go="/track">Sifarişi izlə</a></nav>
+  <nav aria-label="Satıcılara"><h4>Satıcılara</h4><a href="#/sell" data-go="/sell">Mağaza aç</a><a href="#/seller" data-go="/seller">Satıcı kabineti</a></nav>
+  <nav aria-label="Hesab"><h4>Hesab</h4><a href="#/login" data-go="/login">Daxil ol</a><a href="#/register" data-go="/register">Qeydiyyat</a></nav></div>
+  <div class="legal"><span>© 2026 Lucemoon</span><span>MVP: satıcılar, qiymətlər və sifarişlər nümunə məlumatdır.</span></div></div></footer>
+<nav class="tabbar" id="tabbar" aria-label="Əsas menyu"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

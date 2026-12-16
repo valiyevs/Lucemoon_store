@@ -1,0 +1,19 @@
+{
+  "name": "lucemoon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lucemoon: multi-vendor marketplace for electrical goods (MVP)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "reset": "node --no-warnings server.js --reset",
+    "test": "node --no-warnings --test test/*.test.js",
+    "build:demo": "node demo/build.js"
+  },
+  "devDependencies": {
+    "sql.js": "1.12.0"
+  }
+}

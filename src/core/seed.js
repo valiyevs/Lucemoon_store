@@ -1,0 +1,164 @@
+// Sample data for the MVP. Brands are real manufacturers so the catalogue looks familiar;
+// sellers, prices, stock and orders are invented sample data.
+import { hashPassword } from './crypto.js';
+
+const CATS = [
+  ['kabel', 'Kabel və naqillər', 'cable', [
+    ['section', 'En kəsiyi', 'enum', 'mm²', ['1.5', '2.5', '4', '6', '10', '16'], 1, 1],
+    ['cores', 'Damar sayı', 'number', null, null, 1, 1],
+    ['material', 'Keçirici', 'enum', null, ['Mis', 'Alüminium'], 1, 1],
+    ['cable_type', 'Marka', 'enum', null, ['VVG-ng', 'NYM', 'PVS', 'ShVVP'], 1, 0],
+    ['length', 'Uzunluq', 'number', 'm', null, 1, 0]]],
+  ['avtomat', 'Avtomatlar və paylayıcı qutular', 'breaker', [
+    ['device', 'Növ', 'enum', null, ['Avtomat açar', 'Diferensial avtomat', 'UZO', 'Paylayıcı qutu'], 1, 1],
+    ['current', 'Nominal cərəyan', 'number', 'A', null, 1, 0],
+    ['poles', 'Qütb sayı', 'number', null, null, 1, 0],
+    ['kA', 'Açma qabiliyyəti', 'number', 'kA', null, 1, 0],
+    ['curve', 'Xarakteristika', 'enum', null, ['B', 'C', 'D'], 1, 0],
+    ['modules', 'Modul sayı', 'number', null, null, 1, 0]]],
+  ['rozetka', 'Rozetka və açarlar', 'socket', [
+    ['item', 'Növ', 'enum', null, ['Rozetka', 'Açar', 'Uzadıcı'], 1, 1],
+    ['current', 'Cərəyan', 'number', 'A', null, 1, 0],
+    ['ip', 'Qoruma dərəcəsi', 'enum', null, ['IP20', 'IP44', 'IP54'], 1, 0],
+    ['ground', 'Torpaqlama', 'bool', null, null, 1, 0],
+    ['color', 'Rəng', 'enum', null, ['Ağ', 'Qara', 'Bej', 'Antrasit'], 1, 0],
+    ['gangs', 'Yer sayı', 'number', null, null, 1, 0]]],
+  ['isiq', 'İşıqlandırma və LED', 'bulb', [
+    ['lamp', 'Növ', 'enum', null, ['Lampa', 'Panel', 'Projektor', 'LED lent'], 1, 1],
+    ['power', 'Güc', 'number', 'W', null, 1, 1],
+    ['kelvin', 'Rəng temperaturu', 'number', 'K', null, 1, 0],
+    ['lumen', 'İşıq axını', 'number', 'lm', null, 0, 0],
+    ['base', 'Patron', 'enum', null, ['E27', 'E14', 'GU10', 'Yoxdur'], 1, 0],
+    ['ip', 'Qoruma dərəcəsi', 'enum', null, ['IP20', 'IP44', 'IP65'], 1, 0]]],
+  ['aletler', 'Elektrik alətləri', 'drill', [
+    ['tool', 'Növ', 'enum', null, ['Drel', 'Perforator', 'Bolqarka', 'Şurupovert'], 1, 1],
+    ['power', 'Güc', 'number', 'W', null, 1, 0],
+    ['source', 'Qidalanma', 'enum', null, ['Şəbəkə 220V', 'Akkumulyator'], 1, 1],
+    ['battery_v', 'Akkumulyator gərginliyi', 'number', 'V', null, 1, 0],
+    ['weight', 'Çəki', 'number', 'kq', null, 0, 0]]],
+  ['olcu', 'Ölçü cihazları', 'meter', [
+    ['device', 'Növ', 'enum', null, ['Multimetr', 'Kleşşi-ampermetr', 'İzolyasiya testeri', 'Gərginlik indikatoru'], 1, 1],
+    ['cat', 'Təhlükəsizlik kateqoriyası', 'enum', null, ['CAT II', 'CAT III', 'CAT IV'], 1, 0],
+    ['max_v', 'Maks. gərginlik', 'number', 'V', null, 1, 0],
+    ['true_rms', 'True RMS', 'bool', null, null, 1, 0]]],
+  ['gunes', 'Günəş və ehtiyat enerji', 'solar', [
+    ['item', 'Növ', 'enum', null, ['Günəş paneli', 'İnvertor', 'Akkumulyator', 'Stabilizator'], 1, 1],
+    ['power', 'Güc', 'number', 'W', null, 1, 0],
+    ['voltage', 'Gərginlik', 'number', 'V', null, 1, 0],
+    ['panel', 'Panel tipi', 'enum', null, ['Monokristal', 'Polikristal'], 1, 0],
+    ['capacity', 'Tutum', 'number', 'Ah', null, 1, 0]]],
+  ['montaj', 'Montaj aksesuarları', 'box', [
+    ['item', 'Növ', 'enum', null, ['Qofrə boru', 'Kabel kanalı', 'Montaj qutusu', 'Klemma', 'İzolyasiya lenti'], 1, 1],
+    ['size', 'Ölçü', 'number', 'mm', null, 1, 0],
+    ['pack', 'Qablaşdırma', 'number', 'əd', null, 0, 0]]]
+];
+
+// [category, seller#, brand, title, price AZN, oldPrice, stock, warranty, country, attrs, part]
+const P = [];
+const add = (...a) => P.push(a);
+for (const [s, c, br, t, pr, len] of [['2.5', 3, 'Prysmian', 'VVG-ng', 2.1, 100], ['1.5', 3, 'Prysmian', 'VVG-ng', 1.45, 100], ['4', 3, 'Nexans', 'NYM', 3.6, 50], ['6', 3, 'Nexans', 'NYM', 5.2, 50], ['2.5', 2, 'IEK', 'PVS', 1.65, 100], ['10', 4, 'Prysmian', 'VVG-ng', 14.9, 50], ['16', 4, 'Nexans', 'NYM', 23.5, 50], ['1.5', 2, 'IEK', 'ShVVP', 0.95, 100]]) {
+  add('kabel', 1, br, `Kabel ${t} ${c}×${s} mm² mis, ${len} m`, +(pr * len).toFixed(2), s === '2.5' && t === 'VVG-ng' ? +(pr * len * 1.15).toFixed(2) : null, 40, 12, br === 'IEK' ? 'Rusiya' : 'Türkiyə', { section: s, cores: c, material: 'Mis', cable_type: t, length: len }, `${t}-${c}x${s}`);
+}
+add('kabel', 1, 'IEK', 'Kabel AVVG 4×16 mm² alüminium, 50 m', 182, null, 8, 12, 'Rusiya', { section: '16', cores: 4, material: 'Alüminium', cable_type: 'VVG-ng', length: 50 }, 'AVVG-4x16');
+for (const [br, a, poles, kA, curve, price, part] of [['ABB', 16, 1, 6, 'C', 9.8, 'S201-C16'], ['ABB', 25, 1, 6, 'C', 10.4, 'S201-C25'], ['Schneider Electric', 16, 1, 4.5, 'C', 7.9, 'EZ9F34116'], ['Schneider Electric', 32, 3, 4.5, 'C', 31, 'EZ9F34332'], ['Hager', 10, 1, 6, 'B', 11.5, 'MBN110'], ['IEK', 20, 1, 4.5, 'C', 3.6, 'MVA20-1-020-C'], ['EKF', 63, 3, 4.5, 'C', 24.9, 'mcb4763-3-63C'], ['ABB', 40, 4, 10, 'D', 96, 'S204-D40']]) {
+  add('avtomat', 1, br, `Avtomat açar ${poles}P ${curve}${a} ${kA} kA`, price, a === 16 && br === 'ABB' ? 11.9 : null, 60, br === 'IEK' || br === 'EKF' ? 24 : 36, br === 'ABB' ? 'Almaniya' : br === 'Hager' ? 'Fransa' : br === 'Schneider Electric' ? 'Hindistan' : 'Çin', { device: 'Avtomat açar', current: a, poles, kA, curve }, part);
+}
+add('avtomat', 1, 'ABB', 'Diferensial avtomat DS201 C16 30 mA', 78, 89, 15, 36, 'Almaniya', { device: 'Diferensial avtomat', current: 16, poles: 2, kA: 6, curve: 'C' }, 'DS201-C16-AC30');
+add('avtomat', 1, 'Schneider Electric', 'UZO Easy9 2P 40A 30 mA', 54, null, 12, 24, 'Hindistan', { device: 'UZO', current: 40, poles: 2 }, 'EZ9R34240');
+add('avtomat', 1, 'Hager', 'Paylayıcı qutu Volta 24 modul, daxili montaj', 118, null, 6, 24, 'Almaniya', { device: 'Paylayıcı qutu', modules: 24 }, 'VU24UA');
+add('avtomat', 1, 'IEK', 'Paylayıcı qutu ShRN 12 modul, IP31', 21.5, null, 20, 12, 'Çin', { device: 'Paylayıcı qutu', modules: 12 }, 'MKP42-N-12');
+for (const [br, item, a, ip, g, col, gangs, price, line] of [['Legrand', 'Rozetka', 16, 'IP20', true, 'Ağ', 1, 6.4, 'Valena Life'], ['Legrand', 'Rozetka', 16, 'IP20', true, 'Antrasit', 2, 14.9, 'Valena Life'], ['Schneider Electric', 'Rozetka', 16, 'IP20', true, 'Bej', 1, 5.1, 'Asfora'], ['Schneider Electric', 'Açar', 10, 'IP20', false, 'Ağ', 2, 6.2, 'Asfora'], ['Viko', 'Açar', 10, 'IP20', false, 'Qara', 1, 3.9, 'Karre'], ['Viko', 'Rozetka', 16, 'IP44', true, 'Ağ', 1, 7.5, 'Karre IP44'], ['Legrand', 'Açar', 10, 'IP44', false, 'Ağ', 1, 9.8, 'Plexo'], ['Viko', 'Uzadıcı', 16, 'IP20', true, 'Ağ', 4, 18.5, '3 m']]) {
+  add('rozetka', 2, br, `${item} ${br} ${line}, ${gangs > 1 ? gangs + ' yerli, ' : ''}${col.toLowerCase()}${g ? ', torpaqlamalı' : ''}`, price, br === 'Legrand' && gangs === 2 ? 17.5 : null, 80, 24, br === 'Viko' ? 'Türkiyə' : 'Fransa', { item, current: a, ip, ground: g, color: col, gangs });
+}
+for (const [br, lamp, w, k, lm, base, ip, price] of [['Philips', 'Lampa', 9, 3000, 806, 'E27', 'IP20', 3.2], ['Philips', 'Lampa', 13, 6500, 1521, 'E27', 'IP20', 4.9], ['Osram', 'Lampa', 7, 4000, 600, 'E14', 'IP20', 3.5], ['Osram', 'Lampa', 5, 3000, 350, 'GU10', 'IP20', 3.1], ['Feron', 'Panel', 36, 4000, 3240, 'Yoxdur', 'IP20', 22], ['Philips', 'Panel', 34, 6500, 3400, 'Yoxdur', 'IP20', 39], ['Feron', 'Projektor', 50, 6500, 4500, 'Yoxdur', 'IP65', 26.5], ['Osram', 'Projektor', 100, 4000, 11000, 'Yoxdur', 'IP65', 79], ['Feron', 'LED lent', 14, 3000, 1200, 'Yoxdur', 'IP65', 12.9]]) {
+  add('isiq', 2, br, lamp === 'LED lent' ? `LED lent ${w} W/m ${k}K IP65, 5 m` : `LED ${lamp.toLowerCase()} ${br} ${w} W ${k}K${base !== 'Yoxdur' ? ' ' + base : ''}`, price, lamp === 'Lampa' && br === 'Philips' ? +(price * 1.3).toFixed(2) : null, 150, 24, br === 'Feron' ? 'Çin' : 'Polşa', { lamp, power: w, kelvin: k, lumen: lm, base, ip });
+}
+for (const [br, tool, w, src, v, kg, price, part] of [['Bosch', 'Drel', 600, 'Şəbəkə 220V', null, 1.8, 129, 'GSB 600'], ['Bosch', 'Perforator', 800, 'Şəbəkə 220V', null, 2.9, 289, 'GBH 2-26'], ['Makita', 'Perforator', 800, 'Şəbəkə 220V', null, 2.8, 309, 'HR2470'], ['Makita', 'Şurupovert', null, 'Akkumulyator', 18, 1.7, 349, 'DDF485'], ['DeWalt', 'Şurupovert', null, 'Akkumulyator', 18, 1.6, 389, 'DCD791'], ['Bosch', 'Bolqarka', 750, 'Şəbəkə 220V', null, 1.9, 119, 'GWS 750-125'], ['Ingco', 'Drel', 500, 'Şəbəkə 220V', null, 1.6, 49, 'ID5008'], ['Ingco', 'Şurupovert', null, 'Akkumulyator', 12, 1.1, 89, 'CDLI1201']]) {
+  const at = { tool, source: src, weight: kg }; if (w) at.power = w; if (v) at.battery_v = v;
+  add('aletler', 3, br, `${tool} ${br} ${part}`, price, br === 'Bosch' && tool === 'Perforator' ? 329 : null, 10, 12, br === 'Ingco' ? 'Çin' : 'Almaniya', at, part);
+}
+for (const [br, device, cat, v, rms, price, part] of [['Fluke', 'Multimetr', 'CAT III', 600, true, 459, '117'], ['Fluke', 'Kleşşi-ampermetr', 'CAT IV', 1000, true, 529, '323'], ['UNI-T', 'Multimetr', 'CAT II', 600, false, 39, 'UT33D+'], ['UNI-T', 'Kleşşi-ampermetr', 'CAT III', 600, true, 89, 'UT204+'], ['UNI-T', 'İzolyasiya testeri', 'CAT III', 1000, false, 245, 'UT502A'], ['Fluke', 'Gərginlik indikatoru', 'CAT IV', 1000, false, 69, 'T90']]) {
+  add('olcu', 3, br, `${device} ${br} ${part}`, price, br === 'UNI-T' && device === 'Multimetr' ? 45 : null, 12, 12, br === 'Fluke' ? 'ABŞ' : 'Çin', { device, cat, max_v: v, true_rms: rms }, part);
+}
+for (const [br, item, w, v, panel, ah, price, part] of [['Huawei', 'İnvertor', 5000, 230, null, null, 1890, 'SUN2000-5KTL'], ['Deye', 'İnvertor', 6000, 230, null, null, 1650, 'SUN-6K-SG04LP1'], ['Deye', 'Akkumulyator', null, 51.2, null, 100, 2350, 'SE-G5.1 Pro'], ['Huawei', 'Akkumulyator', null, 51.2, null, 100, 3290, 'LUNA2000-5'], ['Deye', 'Günəş paneli', 550, 41.6, 'Monokristal', null, 239, 'M10-550'], ['Huawei', 'Günəş paneli', 450, 41, 'Monokristal', null, 215, 'M450'], ['Deye', 'Günəş paneli', 330, 37, 'Polikristal', null, 149, 'P330'], ['Schneider Electric', 'Stabilizator', 3000, 230, null, null, 289, 'APC LS3000']]) {
+  const at = { item, voltage: v }; if (w) at.power = w; if (panel) at.panel = panel; if (ah) at.capacity = ah;
+  add('gunes', 4, br, `${item} ${br} ${part}${w ? ' ' + (w >= 1000 ? w / 1000 + ' kW' : w + ' W') : ''}`, price, item === 'İnvertor' && br === 'Deye' ? 1790 : null, 7, item === 'Günəş paneli' ? 120 : 60, 'Çin', at, part);
+}
+for (const [br, item, size, pack, price] of [['IEK', 'Qofrə boru', 20, 100, 18], ['IEK', 'Qofrə boru', 16, 100, 14.5], ['EKF', 'Kabel kanalı', 25, 20, 26], ['Schneider Electric', 'Montaj qutusu', 68, 50, 19.5], ['Hager', 'Klemma', 4, 100, 34], ['IEK', 'İzolyasiya lenti', 19, 10, 6.5]]) {
+  add('montaj', 1, br, `${item} ${br} ${size} mm, ${pack} ${item === 'Qofrə boru' || item === 'Kabel kanalı' ? (item === 'Qofrə boru' ? 'm' : 'm') : 'əd'}`, price, null, 200, 12, br === 'Hager' ? 'Almaniya' : 'Çin', { item, size, pack });
+}
+
+const SELLERS = [
+  ['Volt Elektrik', 'company', '1402345671', 'AZ21NABZ00000000137010001944', 'Bakı, Nərimanov r., Təbriz küç. 12', '+994501112233', 'approved', 500, 15000, 4.8, 'Bakı, Nərimanov r., Təbriz küç. 12 (anbar)'],
+  ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, 4.6, ''],
+  ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 4.7, 'Sumqayıt, 9-cu mkr., 21'],
+  ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, 4.9, ''],
+  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, 0, '']
+];
+
+export async function seed(db, { password = 'demo1234', iterations = 120000 } = {}) {
+  const t = new Date().toISOString();
+  db.exec('BEGIN');
+  try {
+    db.run("INSERT INTO settings (key, value) VALUES ('hold_days','7'), ('vat_bps','1800')");
+    db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('default', NULL, 1000)");
+    CATS.forEach(([slug, name, icon, attrs], i) => {
+      const cid = Number(db.run('INSERT INTO categories (slug, name, icon, sort) VALUES (?,?,?,?)', [slug, name, icon, i]).lastInsertRowid);
+      attrs.forEach(([key, label, type, unit, vals, filt, req], j) => db.run('INSERT INTO attribute_definitions (category_id, key, label, type, unit, enum_values, filterable, required, sort) VALUES (?,?,?,?,?,?,?,?,?)',
+        [cid, key, label, type, unit, vals ? JSON.stringify(vals) : null, filt, req, j]));
+    });
+    db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug='gunes'), 600), ('category', (SELECT id FROM categories WHERE slug='kabel'), 800)");
+    const users = [['admin@demo.az', 'Platforma admini', 'admin', '+994500000001'], ['alici@demo.az', 'Rəşad Məmmədov', 'buyer', '+994501234567'],
+      ...SELLERS.map((s, i) => [`satici${i + 1}@demo.az`, s[0] + ' sahibi', 'seller', s[5]])];
+    const ids = {};
+    for (const [email, name, role, phone] of users) {
+      const hash = await hashPassword(password, iterations);
+      ids[email] = Number(db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, role, t]).lastInsertRowid);
+    }
+    SELLERS.forEach(([name, lt, voen, iban, addr, phone, status, fee, free, rating, pickup], i) => {
+      const slug = name.toLowerCase().replace(/ş/g, 's').replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-');
+      const sid = Number(db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, rating, pickup_address, trusted, description, return_policy, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, rating, pickup, i === 0 ? 1 : 0,
+        'Elektrik malları satışı. Nümunə mağaza.', 'Açılmamış mal 14 gün ərzində qaytarılır.', t]).lastInsertRowid);
+      db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [sid, ids[`satici${i + 1}@demo.az`], 'owner']);
+    });
+    const catId = Object.fromEntries(db.all('SELECT id, slug FROM categories').map((c) => [c.slug, c.id]));
+    const attrId = {}; for (const a of db.all('SELECT id, category_id, key, type FROM attribute_definitions')) attrId[a.category_id + ':' + a.key] = a;
+    const brandId = (name) => { const b = db.get('SELECT id FROM brands WHERE name=?', [name]); return b ? b.id : Number(db.run('INSERT INTO brands (name) VALUES (?)', [name]).lastInsertRowid); };
+    let n = 0;
+    for (const [cat, sellerNo, brand, title, price, old, stock, warranty, country, attrs, part] of P) {
+      n++;
+      const pid = Number(db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, status, created_at, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sellerNo, catId[cat], brandId(brand), title, `${title}. Rəsmi zəmanət, sertifikatlı məhsul. Nümunə təsvir.`, 'SKU-' + String(n).padStart(4, '0'),
+        part || null, '48' + String(60000000000 + n * 7919).slice(0, 11), Math.round(price * 100), old ? Math.round(old * 100) : null, n % 11 === 0 ? 3 : stock, warranty, country, n === 5 ? 'pending' : 'approved', t, t]).lastInsertRowid);
+      for (const [k, v] of Object.entries(attrs)) {
+        const a = attrId[catId[cat] + ':' + k]; if (!a) throw new Error('seed attr ' + k);
+        db.run('INSERT INTO product_attribute_values (product_id, attribute_id, num_value, text_value, bool_value) VALUES (?,?,?,?,?)',
+          [pid, a.id, a.type === 'number' ? Number(v) : null, a.type === 'enum' || a.type === 'text' ? String(v) : null, a.type === 'bool' ? (v ? 1 : 0) : null]);
+      }
+    }
+    db.run('UPDATE products SET views = 2 + (id * 5) % 7'); // realistic demo traffic for dashboards
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// A few orders through the real API so dashboards are not empty.
+export async function seedOrders(app) {
+  const call = (method, path, body, token) => app.handle({ method, path, body, token, query: {} });
+  const login = async (email) => (await call('POST', '/auth/login', { email, password: 'demo1234' })).setToken;
+  const buyer = await login('alici@demo.az');
+  const buyerInfo = { name: 'Rəşad Məmmədov', phone: '+994501234567', city: 'Bakı', address: 'Nizami r., Füzuli küç. 20, mənzil 14' };
+  const o1 = await call('POST', '/checkout', { items: [{ productId: 1, qty: 2 }, { productId: 10, qty: 4 }, { productId: 30, qty: 6 }], buyer: buyerInfo, paymentMethod: 'card' }, buyer);
+  await call('POST', `/payments/${o1.body.paymentId}/mock-pay`, { outcome: 'success' });
+  const o2 = await call('POST', '/checkout', { items: [{ productId: 40, qty: 1 }], buyer: buyerInfo, paymentMethod: 'cod' }, buyer);
+  const o3 = await call('POST', '/checkout', { items: [{ productId: 11, qty: 3 }, { productId: 61, qty: 2 }], buyer: { ...buyerInfo, name: 'Leyla Əliyeva', phone: '+994552001122' }, paymentMethod: 'card' }, null);
+  await call('POST', `/payments/${o3.body.paymentId}/mock-pay`, { outcome: 'success' });
+  const s1 = await login('satici1@demo.az'); const s3 = await login('satici3@demo.az');
+  const so = async (tok) => (await call('GET', '/seller/orders', null, tok)).body;
+  for (const x of await so(s1)) {
+    if (x.number === o1.body.number) for (const [to, extra] of [['accepted'], ['packed'], ['shipped', { tracking: 'AZP-104233' }], ['delivered']]) await call('POST', `/seller/orders/${x.id}/status`, { to, ...extra }, s1);
+    if (x.number === o3.body.number) await call('POST', `/seller/orders/${x.id}/status`, { to: 'accepted' }, s1);
+  }
+  for (const x of await so(s3)) if (x.number === o2.body.number) await call('POST', `/seller/orders/${x.id}/status`, { to: 'accepted' }, s3);
+  return [o1.body.number, o2.body.number, o3.body.number];
+}

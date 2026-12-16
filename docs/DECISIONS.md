@@ -1,0 +1,51 @@
+# Decisions and assumptions
+
+## Stack for this MVP
+
+The plan names Next.js, NestJS, PostgreSQL (Prisma), Meilisearch and Redis for production. This MVP was built in a sandbox with no hosting, so it uses:
+
+- Node.js 22 with no runtime packages: `node:http` and the built-in `node:sqlite`.
+- One core (`src/core`) that only talks to a small database adapter (`all`, `get`, `run`, `exec`) and Web Crypto. The same code runs on the server and in the browser demo (sql.js).
+- A plain JavaScript single page app, no build step.
+
+Moving to the planned stack later: the schema maps one to one to Postgres tables, the routes map to NestJS controllers, and `search.js` is the place to swap in Meilisearch. Business rules (status machine, commission, ledger) are plain functions and can be moved as they are.
+
+## Assumed, not yet confirmed
+
+- Market: Azerbaijan, currency AZN, prices include 18% VAT.
+- Interface language: Azerbaijani only for now. Russian and English are planned, not done.
+- Commission: 10% default, 8% cables, 6% solar. Seller money is held 7 days after delivery, then can be paid out.
+- Delivery: each seller sets its own fee and free-delivery threshold, and can offer pickup. No courier integration yet.
+- Payment: card through a payment provider's hosted page (mock here), or cash on delivery. For cash orders the seller owes the commission, which is taken from its balance.
+
+## How money works
+
+- All amounts are whole qəpik (integers). Percentages are basis points.
+- Every money movement is a double-entry ledger transaction that sums to zero (`ledger_entries`). `GET /api/admin/ledger/check` lists any transaction that does not.
+- One buyer order is split into one sub-order per seller. Commission is fixed on each order line when the order is placed.
+- Rejecting or cancelling a paid sub-order refunds through the provider and returns stock.
+- Webhooks are verified by HMAC and processed once (`webhook_events`).
+
+## Security in this MVP
+
+- Passwords: PBKDF2-SHA256, 120 000 rounds. Login rate limit: 10 tries per 10 minutes.
+- Session in an HttpOnly, SameSite=Lax cookie; non-GET requests need a custom header (CSRF).
+- Every seller query takes the seller id from the logged-in membership, never from the request. A test checks this.
+- Seller staff roles: owner, manager, warehouse, accountant.
+- Admin actions go to `audit_log`.
+
+## Left out of the MVP
+
+- SMS codes, two-factor login, password reset by email.
+- Document upload for seller checks (VÖEN certificate and others).
+- Reviews and ratings by buyers, returns flow, disputes.
+- Courier integrations, invoices and e-qaimə, accounting export beyond the payout CSV.
+- Real search engine, image storage service (images are stored resized in the database).
+
+## Before production
+
+1. Pick the payment provider and get a test account, then write a provider class next to `MockPaymentProvider`.
+2. Move to PostgreSQL, add backups.
+3. Hosting, domain, HTTPS (set `NODE_ENV=production` for secure cookies).
+4. Legal pages: offer for buyers, contract for sellers, privacy policy (with a lawyer).
+5. The items under "Left out" that are needed for launch.

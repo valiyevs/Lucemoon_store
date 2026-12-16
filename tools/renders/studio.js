@@ -1,0 +1,40 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { MODELS } from '/models.js';
+
+const SIZE = 1100;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+window.renderJob = async (job) => { renderer.toneMappingExposure = job.exposure ?? 1.05;
+  const scene = new THREE.Scene(); scene.environment = envTex;
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d4e8, 0.55); scene.add(hemi);
+  const obj = MODELS[job.model](job, { THREE, RoundedBoxGeometry });
+  // ground the object at y=0
+  const box0 = new THREE.Box3().setFromObject(obj); obj.position.y -= box0.min.y; obj.position.x -= (box0.min.x + box0.max.x) / 2; obj.position.z -= (box0.min.z + box0.max.z) / 2;
+  obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(obj);
+  const box = new THREE.Box3().setFromObject(obj); const sph = box.getBoundingSphere(new THREE.Sphere());
+  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(sph.radius * 1.5, sph.radius * 4, sph.radius * 2.2); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); const c = key.shadow.camera; const r = sph.radius * 2.2; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 0.1; c.far = sph.radius * 12; key.shadow.radius = 8; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+  key.target.position.copy(sph.center); scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight(0xdfe6ff, 0.9); rim.position.set(-sph.radius * 3, sph.radius * 2, -sph.radius * 2); scene.add(rim);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(sph.radius * 20, sph.radius * 20), new THREE.ShadowMaterial({ opacity: job.shadow ?? 0.22 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = 0.001; ground.receiveShadow = true; scene.add(ground);
+  const cam = new THREE.PerspectiveCamera(job.fov || 24, 1, 0.1, 5000);
+  const dir = new THREE.Vector3(...(job.view || [0.9, 0.75, 1.5])).normalize();
+  const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) * (job.zoom || 1.12);
+  cam.position.copy(sph.center).addScaledVector(dir, dist); cam.lookAt(sph.center.x, sph.center.y + (job.lift || 0) * sph.radius, sph.center.z);
+  renderer.render(scene, cam);
+  const url = renderer.domElement.toDataURL('image/png');
+  scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
+  return url;
+};
+window.ready = true;
