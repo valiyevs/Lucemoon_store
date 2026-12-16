@@ -664,3 +664,24 @@ body.v3d-lock .buybar,body.v3d-lock #tabbar{display:none}
 @keyframes v3din{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
 @keyframes v3dspin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.gallery .v3d{animation:none}.v3d .spin{animation-duration:2s}}
+
+/* v5: friendlier product cards and softer surfaces */
+:root{--bg:#f5f4fa;--r:20px;--sh-card:0 1px 2px rgb(22 18 43/.04),0 8px 24px -12px rgb(22 18 43/.14)}
+.prod{border:0;box-shadow:var(--sh-card);padding:8px;border-radius:var(--r)}
+.prod:hover{box-shadow:var(--sh3)}
+.prod .thumb{border-radius:14px}
+.prod .pbody{padding:12px 6px 6px}
+.prod .brand{font-size:12.5px}
+.prod .ptitle{font:600 15px/1.35 var(--text);margin:4px 0 6px}
+.prod .seller{margin:0;padding:0;border:0;font-weight:500}
+.prod .prow{flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:4px 8px;margin-top:auto;padding-top:12px}
+.prod .prow .old{font-size:13px}
+.prod .meta{margin-top:4px;font-weight:500}
+.prod .add{width:100%;height:44px;margin-top:12px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;font:600 14.5px var(--text)}
+.prod .add svg{width:19px;height:19px}
+.prod .add.done span{visibility:hidden}
+.prod .add.done::after{content:"Səbətdədir";position:absolute;inset:0;display:grid;place-items:center;font:600 14.5px var(--text)}
+@media(max-width:420px){.prod .add{height:42px;width:100%;border-radius:12px;font-size:14px}.prod .ptitle{font-size:14px}}
+.chip3d{pointer-events:none;position:absolute;z-index:1;right:10px;top:10px;display:inline-flex;align-items:center;gap:4px;padding:4px 8px 4px 6px;border-radius:999px;background:rgba(255,255,255,.92);color:var(--brand);font:700 12px/1 var(--text);box-shadow:0 1px 4px rgb(22 18 43/.10)}
+.chip3d .ic{width:14px;height:14px}
+.card,.specs,.buybox{box-shadow:var(--sh-card)}

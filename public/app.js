@@ -1,6 +1,6 @@
 /* Lucemoon: single-page frontend (storefront, seller cabinet, admin).
    Talks to the JSON API through `api()`; in the demo build the same API runs in the browser.
-   Design: docs/DESIGN.md (ui-ux-pro-max design system: trust violet, transaction green, Rubik + Nunito Sans, mobile first). */
+   Design: docs/DESIGN.md (ui-ux-pro-max design system: trust violet, transaction green, Onest type, mobile first). */
 import { productArt, categoryArt, TINT, BRAND } from './art.js';
 import { PHOTOS } from './photos.js';
 const DEMO = !!window.__DEMO_API__;
@@ -129,7 +129,7 @@ function galleryZoom() {
 }
 /* 360° viewer: the product's own three.js model, loaded only when the buyer asks for it */
 const can3d = (p) => !p.image && PHOTOS.has(slugify(p.title)) && webgl();
-function webgl() { if (S.gl !== undefined) return S.gl; try { const c = document.createElement('canvas'); S.gl = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { S.gl = false; } return S.gl; }
+function webgl() { if (S.gl !== undefined) return S.gl; try { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); S.gl = !!gl; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { S.gl = false; } return S.gl; }
 function setup3d(p) {
   const g = $('.gallery'), bar = $('.gview', g); if (!g || !bar) return;
   let stage = null, v = null;
@@ -232,12 +232,12 @@ const ACT = { accepted: 'Qəbul et', rejected: 'İmtina et', packed: 'Qablaşdı
 /* ---------------------------------------------------------------- shared pieces */
 const off = (p) => p.compare_at_qepik > p.price_qepik ? Math.round((1 - p.price_qepik / p.compare_at_qepik) * 100) : 0;
 const stockMeta = (p) => p.stock > 0 ? (p.stock <= 5 ? `<i class="dot low"></i>son ${p.stock} ədəd` : '<i class="dot"></i>stokda') : '<i class="dot out"></i>stokda yoxdur';
-const card = (p) => { const d = off(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p)}</div>
+const card = (p) => { const d = off(p); const v3 = can3d(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${v3 ? `<span class="chip3d" title="360° baxış var">${ic('cube')}360°</span>` : ''}${thumb(p)}</div>
   <div class="pbody"><span class="brand">${h(p.brand_name)}</span><a class="ptitle" href="#/p/${p.id}" data-go="/p/${p.id}">${h(p.title)}</a>
+  <span class="seller">${icon('store')}<span>${h(p.seller_name)}</span></span>
+  <div class="prow"><span class="price ${d ? 'sale' : ''}">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
   <span class="meta">${stockMeta(p)}</span>
-  <div class="prow"><div class="pr"><span class="price ${d ? 'sale' : ''}">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
-  <button class="add" data-add="${p.id}" ${p.stock > 0 ? '' : 'disabled'} aria-label="Səbətə at: ${h(p.title)}" title="Səbətə at">${icon('cart')}</button></div>
-  <span class="seller">${icon('store')}<span>${h(p.seller_name)}</span></span></div></article>`; };
+  <button class="add" data-add="${p.id}" ${p.stock > 0 ? '' : 'disabled'} aria-label="Səbətə at: ${h(p.title)}">${icon('cart')}<span>${p.stock > 0 ? 'Səbətə at' : 'Bitib'}</span></button></div></article>`; };
 const grid = (items) => `<div class="grid">${items.map(card).join('')}</div>`;
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Yol"><a href="#/" data-go="/">Ana səhifə</a>${parts.map(([l, p]) => '<span class="sep" aria-hidden="true">/</span>' + (p ? `<a href="#${p}" data-go="${p}">${h(l)}</a>` : `<span>${h(l)}</span>`)).join('')}</nav>`;
 const stars = (r) => `<span class="stars" aria-label="Reytinq ${r.toFixed(1)}">${icon('star')} ${r.toFixed(1)}</span>`;
