@@ -1,0 +1,17 @@
+{
+  "_about": "Scene photos for banners and category tiles. Free photos from Unsplash (Unsplash License: free to use, no permission needed). Downloaded at build time by demo/build.js; the first id that downloads wins, the second is a backup.",
+  "hero-light":  { "ids": ["1615529182904-14819c35db37", "1724582586529-62622e50c0b3"], "alt": "İşıqlı müasir qonaq otağı", "pos": "60% 40%" },
+  "hero-pro":    { "ids": ["1621905251189-08b45d6a269e", "1758101755915-462eddc23f57"], "alt": "Elektrik ustası naqilləri quraşdırır", "pos": "65% 35%" },
+  "hero-solar":  { "ids": ["1624397640148-949b1732bb0a", "1655300256335-beef51a914fe"], "alt": "Damda günəş paneli quraşdırılır", "pos": "50% 50%" },
+  "cat-cable":   { "ids": ["1761507320645-b11a00bfcc34", "1601462904263-f2fa0c851cb9"], "alt": "Rəngli elektrik naqilləri", "pos": "50% 50%" },
+  "cat-breaker": { "ids": ["1576446470246-499c738d1c8e", "1544724569-5f546fd6f2b5"], "alt": "Avtomat açarlar", "pos": "50% 50%" },
+  "cat-socket":  { "ids": ["1556217994-22de7face210", "1520254695104-2765bc239df7"], "alt": "Divarda ağ açar", "pos": "50% 50%" },
+  "cat-bulb":    { "ids": ["1573621622238-f7ac6ac0429a", "1448745799564-e2c1ed534c94"], "alt": "Yanan lampa", "pos": "50% 40%" },
+  "cat-drill":   { "ids": ["1518709414768-a88981a4515d", "1546827209-a218e99fdbe9"], "alt": "Akkumulyatorlu drel və bolqarka", "pos": "50% 50%" },
+  "cat-meter":   { "ids": ["1553873002-785d775854c9", "1710194572710-bbd92a2d3f9c"], "alt": "Kleşşi ampermetr", "pos": "50% 50%" },
+  "cat-solar":   { "ids": ["1694327671725-e2a81cda3436", "1780445392792-556e5609c5ab"], "alt": "Damda günəş panelləri", "pos": "50% 50%" },
+  "cat-box":     { "ids": ["1768321911048-46171ac7d425", "1759916569063-8ee7eb32035e"], "alt": "Montaj qutuları və borular", "pos": "50% 50%" },
+  "promo-light": { "ids": ["1771350724115-32843b961c45", "1552862750-746b8f6f7f25"], "alt": "Asma lampa divarı işıqlandırır", "pos": "50% 40%" },
+  "promo-store": { "ids": ["1631856954655-966f97d809de", "1774273177331-4c19e9912071"], "alt": "Mağaza rəfləri", "pos": "50% 50%" },
+  "sell-hero":   { "ids": ["1660330589693-99889d60181e", "1635335874521-7987db781153"], "alt": "Usta elektrik paneli üzərində işləyir", "pos": "50% 40%" }
+}
