@@ -71,3 +71,13 @@ Rebuilt to match Shahin's Stitch screens (home, catalog with filters, product, c
 - Cart and checkout: grouped by seller, numbered checkout steps, sticky order summary.
 - Seller cabinet: navy sidebar, four KPI cards, recent orders table, low stock, best sellers, quick price and stock edit.
 - Mobile: five-item tab bar and floating cart pill.
+
+
+## Languages (v8)
+- Azerbaijani is the source language. RU and EN come from `public/i18n.js` (engine) and `public/i18n-dict.js` (dictionary).
+- The engine translates the rendered page: every text node and placeholder / aria-label / title / alt passes through `tr()`.
+  It keeps the original text, so switching languages needs no reload; the choice is saved in localStorage `em_lang`.
+- Lookup order: exact entry, entry with numbers as `{n}` (plurals `{0|товар|товара|товаров}`), rules (dates, "X: value"),
+  comma-separated parts, then catalogue PHRASES (product types, colours, units, cable grades, addresses).
+- Store names, brands, models, SKUs and part numbers are not translated. Russian uses ВВГнг / ШВВП / АВВГ and мм², Вт, кВт, м.
+- To add text: add the Azerbaijani string as a key in `i18n-dict.js` with `['русский', 'English']`.

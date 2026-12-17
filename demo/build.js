@@ -9,7 +9,7 @@ const sqlDist = join(dirname(createRequire(import.meta.url).resolve('sql.js')));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 cpSync(join(root, 'src/core'), join(out, 'core'), { recursive: true });
 mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/sqljs.js'));
-for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css']) cpSync(join(root, 'public', f), join(out, f));
+for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'i18n.js', 'i18n-dict.js']) cpSync(join(root, 'public', f), join(out, f));
 cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));
 cpSync(join(root, 'public/fonts'), join(out, 'fonts'), { recursive: true });
 cpSync(join(root, 'public/img'), join(out, 'img'), { recursive: true });
@@ -17,7 +17,7 @@ cpSync(join(root, 'public/3d'), join(out, '3d'), { recursive: true });
 cpSync(join(root, 'public/brand'), join(out, 'brand'), { recursive: true });
 for (const f of ['sql-wasm.js', 'sql-wasm.wasm', 'sql-asm.js']) cpSync(join(sqlDist, f), join(out, f));
 let html = readFileSync(join(root, 'public/index.html'), 'utf8');
-html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Deep violet night hero with a crescent moon and floating product tiles, flat product illustrations on soft tinted cards, green buy buttons and orange sale tags, mobile bottom navigation, in Azerbaijani, similar to a modern multi-vendor e-commerce app.">')
+html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Navy and amber design with a crescent-in-bulb logo, a photo hero of a lit living room, white product cards with amber add-to-cart buttons, a 360° product viewer, dark navy seller and admin sidebars and mobile bottom navigation, in Azerbaijani with a working Russian and English switch, similar to a modern multi-vendor e-commerce app.">')
   .replace('<script type="module" src="app.js"></script>', '<script type="module" src="boot.js"></script>\n<script type="module" src="app.js"></script>');
 writeFileSync(join(out, 'index.html'), html);
 await scenes();

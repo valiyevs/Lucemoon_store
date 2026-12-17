@@ -4,6 +4,7 @@
 import { productArt, categoryArt, TINT, BRAND } from './art.js';
 import { PHOTOS } from './photos.js';
 import { SCENES } from './scenes.js';
+import { installI18n } from './i18n.js';
 const DEMO = !!window.__DEMO_API__;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
@@ -756,7 +757,7 @@ on('/admin/audit', async () => {
     $('#trackBtn').onclick = () => go('/track');
     $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }
-  document.querySelectorAll('.lang [data-lang]').forEach((b) => (b.onclick = () => toast(b.dataset.lang === 'ru' ? 'Русская версия скоро появится' : 'English version is coming soon')));
+  installI18n();
   await loadMe();
   api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
   current = DEMO ? '/' : (location.hash.slice(1) || '/');
