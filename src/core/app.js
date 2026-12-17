@@ -273,7 +273,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!user) return { body: { user: null } };
     const m = membership(user.id);
     const unread = db.get(`SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND (user_id=? ${m ? 'OR seller_id=' + Number(m.id) : ''})`, [user.id]).n;
-    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason }, unread } };
+    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: m.rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason }, unread } };
   });
   r('GET', '/notifications', { auth: true }, ({ user }) => {
     const m = membership(user.id);

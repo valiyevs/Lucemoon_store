@@ -56,3 +56,18 @@ Scored each round against: visual hierarchy, typography, spacing, colour, imager
 - Home: hero carousel of three real photos (scroll-snap, dots, auto-advance that stops on hover/touch and never runs with reduced motion), two photo promo tiles, trust bar, category photo tiles, wide and half photo banners.
 - Category pages open with a photo header; the seller landing (/sell) has a photo hero.
 - Photos are free-licence Unsplash images listed in tools/scenes.json (primary and backup id each). `demo/build.js` downloads them at build time into dist/scenes (1600w and 720w WebP) and writes dist/scenes.js. If a download fails the slot falls back to a product render, so the page never shows a hole.
+
+## v7 (17 Dec 2026): Google Stitch design system
+
+Rebuilt to match Shahin's Stitch screens (home, catalog with filters, product, cart and checkout, seller cabinet) and `lucemoon_design_system.md`.
+
+- Colours: background #F7F9FB, navy #0F2147 (primary, text on amber), amber #F59E0B (buy actions, hover #D97706), blue #1E5BBA (links, sellers), success #117A37, lines #E1E2EC.
+- Type: Onest for headings, Inter for UI text, Red Hat Mono for SKUs and order numbers. All self-hosted with Azerbaijani letters (ə ğ ı ö ş ü ç).
+- Shape: 16 px cards, 12 px buttons and inputs, pill chips; one soft navy shadow.
+- Logo: "Ay lampa" (bulb with amber crescent) from `/brand`, copied to `public/brand/`; favicon and apple-touch icon from the same set. Cabinet sidebar uses the dark logo.
+- Home: navy hero with room photo, four trust cards, category tiles, deal grid, solar and tools panels, verified sellers.
+- Catalog: filter column on desktop, bottom sheet on mobile with chips, checkbox lists and a "N məhsulu göstər" button.
+- Product: gallery with photo / 360° switch and thumbnails, spec pills, price box, quantity, seller offer, specs table.
+- Cart and checkout: grouped by seller, numbered checkout steps, sticky order summary.
+- Seller cabinet: navy sidebar, four KPI cards, recent orders table, low stock, best sellers, quick price and stock edit.
+- Mobile: five-item tab bar and floating cart pill.
