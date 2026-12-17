@@ -51,3 +51,8 @@ Scored each round against: visual hierarchy, typography, spacing, colour, imager
 - Fonts: switched to Onest (see Type above). Verified glyph coverage with fontTools and in Chromium at weights 400 to 800.
 - 360° product viewer: product page has a "Şəkil / 360° baxış" switch. 360° lazy-loads `public/3d/` (three.js r170, MIT, plus the same parametric models that made the photos, `jobs.js` maps product slug to model settings). Drag or swipe to orbit, wheel or pinch to zoom, buttons for zoom, spin on/off, reset and full screen, Esc leaves full screen. Spins by itself until touched, stops spinning under reduced motion, renders only while moving, frees the WebGL context when the page changes. View transitions are skipped while a viewer is open (a live canvas can stall the snapshot). Products with a seller photo or without WebGL keep the photo only.
 - Product cards: shadow instead of border, seller under the title, price with old price on one line, stock line, full-width labelled "Səbətə at" button (easier to hit than an icon), "360°" chip on products that have the viewer.
+
+## v6: photo-led storefront (Dec 17)
+- Home: hero carousel of three real photos (scroll-snap, dots, auto-advance that stops on hover/touch and never runs with reduced motion), two photo promo tiles, trust bar, category photo tiles, wide and half photo banners.
+- Category pages open with a photo header; the seller landing (/sell) has a photo hero.
+- Photos are free-licence Unsplash images listed in tools/scenes.json (primary and backup id each). `demo/build.js` downloads them at build time into dist/scenes (1600w and 720w WebP) and writes dist/scenes.js. If a download fails the slot falls back to a product render, so the page never shows a hole.
