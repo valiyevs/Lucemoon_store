@@ -269,7 +269,7 @@ const cartTotal = () => S.cart.reduce((s, i) => s + (S.px[i.productId] || 0) * i
 const cartKnown = () => S.cart.every((i) => S.px[i.productId]);
 // one span per sentence, so each sentence can be translated on its own
 const sentences = (t) => String(t || '').split(/(?<=[.!?])\s+/).map((x) => `<span>${h(x)}</span>`).join(' ');
-const card = (p) => { remember(p); const d = off(p); const sp = specChips(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p)}</div>
+const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const sp = specChips(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${v3 ? `<span class="chip3d" title="360° baxış var">${ic('cube')}360°</span>` : ''}${thumb(p)}</div>
   <div class="pbody">${sp.length ? `<div class="spch">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}<a class="ptitle" href="#/p/${p.id}" data-go="/p/${p.id}">${h(p.title)}</a>
   <div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
   <a class="seller" href="#/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>
@@ -292,11 +292,13 @@ on('/', async () => {
   const maxOff = Math.max(0, ...d.featured.map(off));
   const mini = (p) => { remember(p); return lnk('/p/' + p.id, 'mini', `${thumb(p)}<span class="mi"><b>${h(p.title)}</b><span class="spch">${specChips(p, 2).map((s) => `<span>${h(s)}</span>`).join('')}</span><span class="price">${azn(p.price_qepik)}</span></span>`); };
   const panel = (ico, eyebrow, title, text, path, items, dark) => `<section class="panel7${dark ? ' dark' : ''}"><div class="ph"><div><span class="eyebrow">${icon(ico)}${h(eyebrow)}</span><h3>${h(title)}</h3><p>${h(text)}</p></div>${lnk(path, 'more', 'Hamısı ' + ic('arrow'))}</div><div class="minis">${items.map(mini).join('')}</div></section>`;
-  const promo = (ico, cls, img) => { const c = cat(ico); if (!c.slug) return ''; return lnk('/c/' + c.slug, 'pban ' + cls, `<span class="pt"><span class="pk">${h(c.name)}</span>
-      <b>${h(c.brands.join(', '))}</b><span class="pmeta"><span>${c.count} model</span><span>${azn(c.min_price)}-dan</span></span><span class="pgo">Bax ${ic('arrow')}</span></span><span class="pbimg">${pic(img, '', cls === 'big')}</span>`); };
-  view.innerHTML = `<section class="promo10">${promo('breaker', 'big', 'Avtomat açar 1P C16 6 kA')}<div class="pside">${promo('solar', 'dark', 'İnvertor Huawei SUN2000-5KTL 5 kW')}${promo('meter', 'soft', 'Multimetr Fluke 117')}</div></section>
-  <div class="trust10"><span>${ic('shield')}VÖEN ilə yoxlanmış ${d.sellers.length} mağaza</span><span>${ic('cart')}Bir səbətdə bir neçə mağaza</span><span>${ic('card')}Kartla və ya qapıda nağd</span><span>${ic('truck')}Çatdırılma və ya özün götür</span></div>
-  ${d.brands.length ? `<div class="brandrow"><span class="bl">Brendlər</span>${d.brands.map((b) => lnk('/s?q=' + encodeURIComponent(b.name), 'bw', h(b.name))).join('')}</div>` : ''}
+  const perk = (i, t, s) => `<div class="perk7"><span class="pi">${ic(i)}</span><span><b>${t}</b><small>${s}</small></span></div>`;
+  view.innerHTML = `<section class="hero7"><div class="hcopy"><span class="hpill">${icon('moon')}Azərbaycanın elektrik bazarı</span>
+      <h1>Layihəni işıqlandır, <em>bütün elektrik malları bir məkanda</em></h1>
+      <p>Kabeldən avtomata, LED-dən günəş panelinə. ${d.sellers.length} yoxlanmış mağazadan ${total} məhsul, bir səbətlə.</p>
+      <div class="actions">${lnk('/s', 'btn buy lg', 'Kataloqa bax ' + ic('arrow'))}${lnk(to('solar'), 'btn night lg', icon('solar') + ' Günəş enerjisi')}</div></div>
+    <div class="hpic">${scene('hero-light', '(min-width:960px) 46vw, 100vw', true) || pic('LED lampa Philips 9 W 3000K E27', '', true)}</div></section>
+  <div class="perks7">${perk('shield', 'Yoxlanmış satıcılar', 'VÖEN və sənədlə təsdiq')}${perk('cart', 'Bir səbət', 'Bir neçə mağazadan birlikdə')}${perk('card', 'Kart və ya nağd', 'Qapıda ödəniş də var')}${perk('truck', 'Çatdırılma və ya özün götür', 'Hər mağaza öz şərti ilə')}</div>
   <div class="sec"><h2>Əsas kateqoriyalar</h2>${lnk('/s', '', `Bütün ${d.categories.length} kateqoriya ${ic('arrow')}`)}</div>
   <div class="cats7">${d.categories.map((c) => lnk('/c/' + c.slug, 'cat7', `<span class="cimg" style="--tint:${tint(c.icon)}">${pic(CAT_PHOTO[c.icon] || '') || categoryArt(c.icon)}</span><span class="ct"><b>${h(c.name)}</b><small>${c.count} məhsul</small></span>`)).join('')}</div>
   <div class="sec"><div class="sh"><h2>Günün top təklifləri</h2>${maxOff ? `<span class="pill7 amber">−${maxOff}%-dək endirim</span>` : ''}</div>${lnk('/s', '', 'Hamısı ' + ic('arrow'))}</div>${grid(d.featured)}
@@ -824,7 +826,7 @@ on('/admin/audit', async () => {
 (async () => {
   if (DEMO) {
     const bar = $('#demoBar');
-    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow util"><span>Kartla və ya qapıda nağd ödəniş</span><a href="#/track" data-go="/track">Sifarişi izlə</a><a href="#/sell" data-go="/sell">Satıcı ol</a></span>
+    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow muted">Hər şey bu brauzerdə işləyir</span>
       <select id="roleSel" aria-label="Demo rolu"><option value="">Rolu seç…</option>${DEMO_ROLES.map(([e, l]) => `<option value="${e}">${h(l)}</option>`).join('')}</select>
       <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button><button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button></div>`;
     $('#roleSel').onchange = async (e) => { const v = e.target.value; e.target.value = ''; if (!v) return;
