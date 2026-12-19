@@ -53,6 +53,86 @@ const CATS = [
     ['pack', 'Qablaşdırma', 'number', 'əd', null, 0, 0]]]
 ];
 
+// A short, practical description per product, built from its own specs (one sentence per fact,
+// so the RU/EN dictionary can translate each sentence).
+const STORE_ABOUT = ['Kabel, avtomat açarlar, paylayıcı qutular və montaj materialları.', 'Rozetka, açar, LED lampa və işıqlandırma.',
+  'Elektrik alətləri və ölçü cihazları ustalar üçün.', 'Günəş panelləri, invertorlar, akkumulyatorlar və stabilizatorlar.', 'Elektrik malları.'];
+function describe(cat, a, warranty) {
+  const out = [];
+  const kw = (w) => (w >= 1000 ? `${w / 1000} kW` : `${w} W`);
+  if (cat === 'kabel') {
+    out.push(a.material === 'Mis' ? 'Keçirici mis, hər damar ayrıca PVC izolyasiyalıdır.' : 'Keçirici alüminium: mis kabeldən yüngül və ucuzdur.');
+    out.push(`${a.cores} damar, hər biri ${a.section} mm².`);
+    const sec = Number(a.section);
+    out.push(sec <= 1.5 ? 'Bu en kəsiyi adətən işıqlandırma xətləri üçün seçilir.' : sec <= 2.5 ? 'Bu en kəsiyi rozetka xətləri üçün standart seçimdir.' : sec <= 6 ? 'Kondisioner, su qızdırıcısı və elektrik sobası xətləri üçün.' : 'Evə və mənzilə giriş xətti, paylayıcı qutular arası magistral üçün.');
+    if (a.material !== 'Mis') out.push('Yalnız sabit çəkiliş üçündür, əyilən yerlərdə istifadə olunmur.');
+    else if (a.cable_type === 'VVG-ng') out.push('Yanmayan örtük: divar içində, kabel kanalında və qofrə boruda çəkiliş üçün.');
+    else if (a.cable_type === 'NYM') out.push('Bina daxilində sabit çəkiliş üçün, açıq və gizli montaja uyğundur.');
+    else if (a.cable_type === 'PVS') out.push('Elastik məftil: uzadıcılar və məişət cihazlarının qoşulması üçün.');
+    else if (a.cable_type === 'ShVVP') out.push('Yastı elastik məftil: işıqlandırma və kiçik məişət cihazları üçün.');
+    if (a.length) out.push(`Rulonda ${a.length} m.`);
+  } else if (cat === 'avtomat') {
+    if (a.device === 'Avtomat açar') {
+      out.push(`${a.poles} qütblü avtomat açar, nominal cərəyan ${a.current} A.`);
+      out.push({ B: 'B xarakteristikası: işıqlandırma və uzun xətlər üçün.', C: 'C xarakteristikası: rozetkalar və məişət cihazları üçün ən çox seçilən növ.', D: 'D xarakteristikası: mühərriklər və böyük işəsalma cərəyanı olan avadanlıq üçün.' }[a.curve]);
+      out.push(`Açma qabiliyyəti ${a.kA} kA, DIN relsinə bərkidilir.`);
+    } else if (a.device === 'Diferensial avtomat') {
+      out.push('Avtomat və UZO bir korpusda: həm qısaqapanmadan, həm sızma cərəyanından qoruyur.');
+      out.push(`Nominal cərəyan ${a.current} A, sızma cərəyanı 30 mA.`);
+    } else if (a.device === 'UZO') {
+      out.push('Sızma cərəyanını görüb xətti açır, elektrik vurması riskini azaldır.');
+      out.push(`Nominal cərəyan ${a.current} A, sızma cərəyanı 30 mA.`);
+      out.push('Qısaqapanmadan qorumur, ona görə avtomat açarla birlikdə qoyulur.');
+    } else {
+      out.push(`${a.modules} modullu qutu, DIN relsi və N, PE klemmaları ilə.`);
+      out.push('Mənzil, ev və kiçik ofis üçün.');
+    }
+  } else if (cat === 'rozetka') {
+    if (a.item === 'Rozetka') {
+      out.push(`Nominal cərəyan ${a.current} A, qoruma dərəcəsi ${a.ip}.`);
+      if (a.gangs > 1) out.push(`${a.gangs} yerli blok, bir çərçivədə.`);
+      if (a.ground) out.push('Torpaqlama kontaktı var: soyuducu, paltaryuyan və kompüter üçün uyğundur.');
+      if (a.ip === 'IP44' || a.ip === 'IP54') out.push('Su sıçrayışından qorunur: vanna otağı və mətbəx üçün.');
+    } else if (a.item === 'Açar') {
+      out.push(`${a.gangs || 1} düyməli açar, işıqlandırma xətləri üçün.`);
+      out.push(`Nominal cərəyan ${a.current} A, gizli montaj.`);
+    } else {
+      out.push(`${a.gangs} yerli uzadıcı${a.ground ? ', torpaqlamalı' : ''}.`);
+      out.push('Ev və ofisdə bir neçə cihazı bir yerdən qoşmaq üçün.');
+    }
+  } else if (cat === 'isiq') {
+    if (a.lamp === 'Lampa') out.push(a.lumen ? `${a.power} W LED lampa, işıq axını ${a.lumen} lm.` : `${a.power} W LED lampa.`);
+    else if (a.lamp === 'Panel') out.push(`${a.power} W LED panel, asma tavana quraşdırılır.`);
+    else if (a.lamp === 'Projektor') out.push(`${a.power} W LED projektor: həyət, fasad və tikinti sahəsi üçün.`);
+    else out.push(`Gücü ${a.power} W/m, rulonda 5 m: mətbəx, mebel və tavan işıqlandırması üçün.`);
+    if (a.kelvin) out.push(a.kelvin <= 3000 ? `${a.kelvin} K isti işıq: yataq və qonaq otağı üçün.` : a.kelvin <= 4500 ? `${a.kelvin} K neytral işıq: mətbəx, ofis və dəhliz üçün.` : `${a.kelvin} K soyuq işıq: anbar, emalatxana və ofis üçün.`);
+    if (a.base && a.base !== 'Yoxdur') out.push(`Patron ${a.base}.`);
+    if (a.ip && a.ip !== 'IP20') out.push(`Qoruma dərəcəsi ${a.ip}: çöldə istifadə oluna bilər.`);
+  } else if (cat === 'aletler') {
+    const pw = a.power ? `${a.power} W ` : '';
+    if (a.tool === 'Drel') out.push(`${pw}şəbəkə dreli: metal, ağac və kərpicdə deşik açmaq üçün.`.replace(/^./, (c) => c.toUpperCase()));
+    else if (a.tool === 'Perforator') out.push(`${pw}perforator: beton və kərpicdə deşik açmaq, yonmaq üçün.`.replace(/^./, (c) => c.toUpperCase()));
+    else if (a.tool === 'Bolqarka') out.push(`${pw}bolqarka: metal və daş kəsmək, təmizləmək üçün.`.replace(/^./, (c) => c.toUpperCase()));
+    else out.push(a.battery_v ? `${a.battery_v} V akkumulyatorlu şurupovert: vint bağlamaq və kiçik deşiklər üçün.` : 'Şurupovert: vint bağlamaq və kiçik deşiklər üçün.');
+    if (a.weight) out.push(`Çəkisi ${a.weight} kq.`);
+  } else if (cat === 'olcu') {
+    out.push({ 'Multimetr': 'Gərginliyi, cərəyanı və müqaviməti ölçür.', 'Kleşşi-ampermetr': 'Cərəyanı xətti açmadan, naqili qısqacla tutaraq ölçür.', 'İzolyasiya testeri': 'Kabel və avadanlığın izolyasiya müqavimətini yoxlayır.', 'Gərginlik indikatoru': 'Xətdə gərginlik olub-olmadığını tez göstərir.' }[a.device]);
+    if (a.max_v) out.push(`Ən çox ${a.max_v} V.`);
+    if (a.cat) out.push(`Təhlükəsizlik kateqoriyası ${a.cat}.`);
+    if (a.true_rms) out.push('True RMS: qeyri-sinusoidal cərəyanı da düzgün ölçür.');
+  } else if (cat === 'gunes') {
+    if (a.item === 'İnvertor') { out.push(`${kw(a.power)} invertor, çıxış gərginliyi ${a.voltage} V.`); out.push('Günəş panellərinin və akkumulyatorun enerjisini ev şəbəkəsinə verir.'); }
+    else if (a.item === 'Akkumulyator') { out.push(`${a.voltage} V, ${a.capacity} Ah akkumulyator.`); out.push('Gündüz yığılan enerjini gecə və işıq kəsiləndə istifadə etmək üçün saxlayır.'); }
+    else if (a.item === 'Günəş paneli') { out.push(`${kw(a.power)} günəş paneli.`); out.push(a.panel === 'Polikristal' ? 'Polikristal: daha ucuz, geniş dam üçün.' : 'Monokristal: kiçik sahədə daha çox enerji verir.'); }
+    else { out.push(`${kw(a.power)} gücə qədər yükü gərginlik dəyişmələrindən qoruyur.`); out.push('Soyuducu, kombi və kompüter üçün.'); }
+  } else if (cat === 'montaj') {
+    out.push({ 'Qofrə boru': `Diametri ${a.size} mm, rulonda ${a.pack} m.`, 'Kabel kanalı': `Eni ${a.size} mm, ${a.pack} ədəd.`, 'Montaj qutusu': `Diametri ${a.size} mm, ${a.pack} ədəd.`, 'Klemma': `${a.size} mm² naqil üçün, ${a.pack} ədəd.`, 'İzolyasiya lenti': `Eni ${a.size} mm, ${a.pack} ədəd.` }[a.item]);
+    out.push({ 'Qofrə boru': 'Kabeli divar içində və tavanda qorumaq üçün.', 'Kabel kanalı': 'Açıq çəkilişdə kabeli səliqəli gizlədir.', 'Montaj qutusu': 'Rozetka və açarı divara bərkitmək üçün.', 'Klemma': 'Naqilləri lehimsiz və etibarlı birləşdirir.', 'İzolyasiya lenti': 'Naqil birləşmələrini izolyasiya etmək və işarələmək üçün.' }[a.item]);
+  }
+  out.push(`Rəsmi zəmanət ${warranty} ay.`);
+  return out.filter(Boolean).join(' ');
+}
+
 // [category, seller#, brand, title, price AZN, oldPrice, stock, warranty, country, attrs, part]
 const P = [];
 const add = (...a) => P.push(a);
@@ -121,7 +201,7 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
       const slug = name.toLowerCase().replace(/ş/g, 's').replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-');
       const sid = Number(db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, rating, pickup_address, trusted, description, return_policy, created_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, rating, pickup, i === 0 ? 1 : 0,
-        'Elektrik malları satışı. Nümunə mağaza.', 'Açılmamış mal 14 gün ərzində qaytarılır.', t]).lastInsertRowid);
+        STORE_ABOUT[i], 'Açılmamış mal 14 gün ərzində qaytarılır.', t]).lastInsertRowid);
       db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [sid, ids[`satici${i + 1}@demo.az`], 'owner']);
     });
     const catId = Object.fromEntries(db.all('SELECT id, slug FROM categories').map((c) => [c.slug, c.id]));
@@ -131,7 +211,7 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
     for (const [cat, sellerNo, brand, title, price, old, stock, warranty, country, attrs, part] of P) {
       n++;
       const pid = Number(db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, status, created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sellerNo, catId[cat], brandId(brand), title, `${title}. Rəsmi zəmanət, sertifikatlı məhsul. Nümunə təsvir.`, 'SKU-' + String(n).padStart(4, '0'),
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sellerNo, catId[cat], brandId(brand), title, describe(cat, attrs, warranty), 'SKU-' + String(n).padStart(4, '0'),
         part || null, '48' + String(60000000000 + n * 7919).slice(0, 11), Math.round(price * 100), old ? Math.round(old * 100) : null, n % 11 === 0 ? 3 : stock, warranty, country, n === 5 ? 'pending' : 'approved', t, t]).lastInsertRowid);
       for (const [k, v] of Object.entries(attrs)) {
         const a = attrId[catId[cat] + ':' + k]; if (!a) throw new Error('seed attr ' + k);

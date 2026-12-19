@@ -51,7 +51,7 @@ const RULES = [
     return d + (m[3] ? ', ' + m[3] : '') + (m[4] ? ', ' + m[4].slice(2).split(', ').map(core).join(', ') : ''); }],
   [/^(.+?)( \*|:)$/, (m) => { const t = core(m[1]); return t !== m[1] ? t + m[2] : undefined; }],
   [/^(.+) × (\d+)$/, (m) => core(m[1]) + ' × ' + m[2]],
-  [/^(Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
+  [/^(Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
   [/^Sifariş (EM-[\w-]+)(?:: (.+))?$/, (m) => (lang === 'ru' ? 'Заказ ' : 'Order ') + m[1] + (m[2] ? ': ' + core(m[2]) : '')],
   [/^VÖEN (\d+)$/, (m) => (lang === 'ru' ? 'ИНН ' : 'Tax ID ') + m[1]],
   [/^(.+) sahibi$/, (m) => (lang === 'ru' ? 'Владелец: ' : 'Owner: ') + m[1]],

@@ -189,3 +189,16 @@ test('seller registration creates the account and the store in one step', async 
   assert.equal(me.user.portal, 'seller'); assert.equal(me.seller.status, 'pending');
   assert.equal((await call('POST', '/auth/login', { email: 'elcin@shop.az', password: 'GoodPass123', portal: 'buyer' })).status, 401);
 });
+
+test('password-free role switch exists only in the in-browser demo', async () => {
+  const { call } = await setup();
+  assert.equal((await call('POST', '/demo/switch', { email: 'admin@demo.az' })).status, 404);
+  const { openDb } = await import('../src/db/node-sqlite.js');
+  const { createApp, migrate } = await import('../src/core/app.js');
+  const { seed } = await import('../src/core/seed.js');
+  const db = openDb(); migrate(db); await seed(db, { hashes: {} });
+  const app = createApp({ db, demo: true });
+  const r = await app.handle({ method: 'POST', path: '/demo/switch', body: { email: 'satici1@demo.az' }, query: {} });
+  assert.equal(r.status, 200); assert.equal(r.body.portal, 'seller');
+  assert.equal((await app.handle({ method: 'GET', path: '/seller/dashboard', body: {}, token: r.setToken, query: {} })).status, 200);
+});

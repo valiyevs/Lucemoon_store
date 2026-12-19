@@ -267,7 +267,9 @@ const specChips = (p, n = 3) => { const a = p.attrs || {}; return Object.keys(SP
 const remember = (p) => { if (p && p.id && p.price_qepik) S.px[p.id] = p.price_qepik; };
 const cartTotal = () => S.cart.reduce((s, i) => s + (S.px[i.productId] || 0) * i.qty, 0);
 const cartKnown = () => S.cart.every((i) => S.px[i.productId]);
-const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const sp = specChips(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${v3 ? `<span class="chip3d" title="360° baxış var">${ic('cube')}360°</span>` : ''}${thumb(p)}</div>
+// one span per sentence, so each sentence can be translated on its own
+const sentences = (t) => String(t || '').split(/(?<=[.!?])\s+/).map((x) => `<span>${h(x)}</span>`).join(' ');
+const card = (p) => { remember(p); const d = off(p); const sp = specChips(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p)}</div>
   <div class="pbody">${sp.length ? `<div class="spch">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}<a class="ptitle" href="#/p/${p.id}" data-go="/p/${p.id}">${h(p.title)}</a>
   <div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
   <a class="seller" href="#/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>
@@ -290,13 +292,11 @@ on('/', async () => {
   const maxOff = Math.max(0, ...d.featured.map(off));
   const mini = (p) => { remember(p); return lnk('/p/' + p.id, 'mini', `${thumb(p)}<span class="mi"><b>${h(p.title)}</b><span class="spch">${specChips(p, 2).map((s) => `<span>${h(s)}</span>`).join('')}</span><span class="price">${azn(p.price_qepik)}</span></span>`); };
   const panel = (ico, eyebrow, title, text, path, items, dark) => `<section class="panel7${dark ? ' dark' : ''}"><div class="ph"><div><span class="eyebrow">${icon(ico)}${h(eyebrow)}</span><h3>${h(title)}</h3><p>${h(text)}</p></div>${lnk(path, 'more', 'Hamısı ' + ic('arrow'))}</div><div class="minis">${items.map(mini).join('')}</div></section>`;
-  const perk = (i, t, s) => `<div class="perk7"><span class="pi">${ic(i)}</span><span><b>${t}</b><small>${s}</small></span></div>`;
-  view.innerHTML = `<section class="hero7"><div class="hcopy"><span class="hpill">${icon('moon')}Azərbaycanın elektrik bazarı</span>
-      <h1>Layihəni işıqlandır, <em>bütün elektrik malları bir məkanda</em></h1>
-      <p>Kabeldən avtomata, LED-dən günəş panelinə. ${d.sellers.length} yoxlanmış mağazadan ${total} məhsul, bir səbətlə.</p>
-      <div class="actions">${lnk('/s', 'btn buy lg', 'Kataloqa bax ' + ic('arrow'))}${lnk(to('solar'), 'btn night lg', icon('solar') + ' Günəş enerjisi')}</div></div>
-    <div class="hpic">${scene('hero-light', '(min-width:960px) 46vw, 100vw', true) || pic('LED lampa Philips 9 W 3000K E27', '', true)}</div></section>
-  <div class="perks7">${perk('shield', 'Yoxlanmış satıcılar', 'VÖEN və sənədlə təsdiq')}${perk('cart', 'Bir səbət', 'Bir neçə mağazadan birlikdə')}${perk('card', 'Kart və ya nağd', 'Qapıda ödəniş də var')}${perk('truck', 'Çatdırılma və ya özün götür', 'Hər mağaza öz şərti ilə')}</div>
+  const promo = (ico, cls, img) => { const c = cat(ico); if (!c.slug) return ''; return lnk('/c/' + c.slug, 'pban ' + cls, `<span class="pt"><span class="pk">${h(c.name)}</span>
+      <b>${h(c.brands.join(', '))}</b><span class="pmeta"><span>${c.count} model</span><span>${azn(c.min_price)}-dan</span></span><span class="pgo">Bax ${ic('arrow')}</span></span><span class="pbimg">${pic(img, '', cls === 'big')}</span>`); };
+  view.innerHTML = `<section class="promo10">${promo('breaker', 'big', 'Avtomat açar 1P C16 6 kA')}<div class="pside">${promo('solar', 'dark', 'İnvertor Huawei SUN2000-5KTL 5 kW')}${promo('meter', 'soft', 'Multimetr Fluke 117')}</div></section>
+  <div class="trust10"><span>${ic('shield')}VÖEN ilə yoxlanmış ${d.sellers.length} mağaza</span><span>${ic('cart')}Bir səbətdə bir neçə mağaza</span><span>${ic('card')}Kartla və ya qapıda nağd</span><span>${ic('truck')}Çatdırılma və ya özün götür</span></div>
+  ${d.brands.length ? `<div class="brandrow"><span class="bl">Brendlər</span>${d.brands.map((b) => lnk('/s?q=' + encodeURIComponent(b.name), 'bw', h(b.name))).join('')}</div>` : ''}
   <div class="sec"><h2>Əsas kateqoriyalar</h2>${lnk('/s', '', `Bütün ${d.categories.length} kateqoriya ${ic('arrow')}`)}</div>
   <div class="cats7">${d.categories.map((c) => lnk('/c/' + c.slug, 'cat7', `<span class="cimg" style="--tint:${tint(c.icon)}">${pic(CAT_PHOTO[c.icon] || '') || categoryArt(c.icon)}</span><span class="ct"><b>${h(c.name)}</b><small>${c.count} məhsul</small></span>`)).join('')}</div>
   <div class="sec"><div class="sh"><h2>Günün top təklifləri</h2>${maxOff ? `<span class="pill7 amber">−${maxOff}%-dək endirim</span>` : ''}</div>${lnk('/s', '', 'Hamısı ' + ic('arrow'))}</div>${grid(d.featured)}
@@ -321,7 +321,7 @@ async function listing(q, { category, seller, title }) {
   const clearAll = self(Object.fromEntries(Object.keys(q).filter((k) => k !== 'q' && k !== 'sort').map((k) => [k, ''])));
   const so = d.store;
   const storeHead = so ? `<div class="shero">${ava(so.store_name, so.id)}<div class="sh-main"><span class="kicker">Mağaza</span><h1>${h(so.store_name)}</h1>
-    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(so.rating)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${h(so.description)}</p>` : ''}</div>
+    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(so.rating)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${sentences(so.description)}</p>` : ''}</div>
     <ul class="sh-terms"><li>${ic('truck')}<span><b>${so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'Pulsuz'}</b>${so.delivery_fee_qepik && so.free_delivery_from_qepik ? `${azn(so.free_delivery_from_qepik)}-dan pulsuz` : 'çatdırılma'}</span></li>${so.pickup_address ? `<li>${ic('store')}<span><b>Özün götür</b>${h(so.pickup_address)}</span></li>` : ''}${so.return_policy ? `<li>${ic('shield')}<span><b>Qaytarma</b>${h(so.return_policy)}</span></li>` : ''}</ul></div>` : '';
   const sortOpts = `<option value="">Uyğunluğa görə</option><option value="price_asc" ${q.sort === 'price_asc' ? 'selected' : ''}>Əvvəlcə ucuz</option><option value="price_desc" ${q.sort === 'price_desc' ? 'selected' : ''}>Əvvəlcə baha</option><option value="new" ${q.sort === 'new' ? 'selected' : ''}>Yeni</option>`;
   const chipF = (f) => f.key !== 'brand' && f.key !== 'seller_name' && f.values.length <= 14;
@@ -368,7 +368,7 @@ on('/p/:id', async (q, id) => {
       <ul class="oterms">${seller.pickup_address ? `<li>${ic('store')}<span>Özün götür: <b>${h(seller.pickup_address)}</b></span></li>` : ''}${seller.return_policy ? `<li>${ic('shield')}<span>${h(seller.return_policy)}</span></li>` : ''}</ul></div></div></div>
   <div class="pp7b"><section class="card"><h2>Texniki xüsusiyyətlər</h2><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
       <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></section>
-    <section class="card"><h2>Təsvir</h2><p class="desc">${h(p.description)}</p></section></div>
+    <section class="card"><h2>Təsvir</h2><p class="desc">${sentences(p.description)}</p></section></div>
   ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${grid(similar.slice(0, 4))}` : ''}
   ${p.stock > 0 ? `<div class="buybar hide" id="buybar"><span class="price">${azn(p.price_qepik)}</span><button class="btn buy" id="add2">${icon('cart')} Səbətə at</button></div><div class="buybar-gap"></div>` : ''}`;
   const n = $('#qn');
@@ -463,6 +463,8 @@ on('/track', async () => {
 });
 
 /* ---------------------------------------------------------------- account */
+// Demo only: switch roles without a password (the server offers this only in the in-browser demo).
+const DEMO_ROLES = [['alici@demo.az', 'Alıcı'], ['satici1@demo.az', 'Satıcı: Volt Elektrik'], ['satici3@demo.az', 'Satıcı: Usta Alətlər'], ['satici5@demo.az', 'Təsdiq gözləyən satıcı'], ['admin@demo.az', 'Admin']];
 // Three separate cabinets, each with its own address, its own sign-in and its own accounts.
 const PORTAL = {
   buyer: { kicker: 'Alıcı kabineti', title: 'Alıcı girişi', icon: 'user', note: 'Sifarişləriniz, bildirişlər və hesab ayarları.', reg: ['/register', 'Hesabınız yoxdur?', 'Qeydiyyatdan keç'] },
@@ -822,9 +824,11 @@ on('/admin/audit', async () => {
 (async () => {
   if (DEMO) {
     const bar = $('#demoBar');
-    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow muted">Hər şey bu brauzerdə işləyir</span>
-      <nav class="dcab" aria-label="Kabinetlər"><a href="#/login" data-go="/login" title="Alıcı kabineti">${icon('user')}<span>Alıcı</span></a><a href="#/seller/login" data-go="/seller/login" title="Satıcı kabineti">${icon('store')}<span>Satıcı</span></a><a href="#/admin/login" data-go="/admin/login" title="Admin paneli">${icon('shield')}<span>Admin</span></a></nav>
+    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow util"><span>Kartla və ya qapıda nağd ödəniş</span><a href="#/track" data-go="/track">Sifarişi izlə</a><a href="#/sell" data-go="/sell">Satıcı ol</a></span>
+      <select id="roleSel" aria-label="Demo rolu"><option value="">Rolu seç…</option>${DEMO_ROLES.map(([e, l]) => `<option value="${e}">${h(l)}</option>`).join('')}</select>
       <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button><button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button></div>`;
+    $('#roleSel').onchange = async (e) => { const v = e.target.value; e.target.value = ''; if (!v) return;
+      const r = await api('POST', '/demo/switch', { email: v }); await loadMe(); go(HOME[r.portal]); toast('Rol dəyişdi: ' + DEMO_ROLES.find((x) => x[0] === v)[1]); };
     $('#trackBtn').onclick = () => go('/track');
     $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }

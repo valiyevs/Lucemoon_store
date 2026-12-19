@@ -24,14 +24,14 @@ async function fresh() {
   raw = new SQL.Database(); const db = wrapSqlJs(raw); migrate(db);
   status('Nümunə mağazalar və məhsullar hazırlanır…');
   await seed(db, { hashes: SEED_HASHES }); // each sample account has its own password; only hashes ship with the site
-  app = createApp({ db }); await seedOrders(app); token = null; store.del(TOKEN); save();
+  app = createApp({ db, demo: true }); await seedOrders(app); token = null; store.del(TOKEN); save();
 }
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(KEY, b64.enc(raw.export())), 300); }
 const ready = (async () => {
   status('Demo yüklənir…');
   SQL = await loadSql();
   const saved = store.get(KEY);
-  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); migrate(db); app = createApp({ db }); return; } catch { /* corrupted: start over */ } }
+  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); migrate(db); app = createApp({ db, demo: true }); return; } catch { /* corrupted: start over */ } }
   await fresh();
 })();
 

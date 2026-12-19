@@ -52,7 +52,9 @@ const PERMS = {
 };
 
 /* ------------------------------------------------------------------ app */
-export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date() }) {
+// demo: true only in the in-browser demo, where every visitor has their own copy of the data;
+// it adds a password-free role switch for showing the cabinets. The Node server never sets it.
+export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false }) {
   const iso = (d = now()) => d.toISOString();
   const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
   const setting = (k, def) => { const r = db.get('SELECT value FROM settings WHERE key=?', [k]); return r ? r.value : def; };
@@ -311,6 +313,12 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (portal !== 'buyer') audit(u.id, 'auth.login', 'user', u.id, { portal });
     return { body: { ok: true, portal, must_change_pw: !!u.must_change_pw }, setToken: await createSession(u.id, portal) };
   });
+  if (demo) r('POST', '/demo/switch', async ({ body }) => {
+    const u = db.get('SELECT id, role FROM users WHERE email=?', [String(body.email || '').trim().toLowerCase()]);
+    if (!u) notFound();
+    const portal = u.role === 'admin' ? 'admin' : membership(u.id) ? 'seller' : 'buyer';
+    return { body: { ok: true, portal }, setToken: await createSession(u.id, portal) };
+  });
   r('POST', '/auth/password', { auth: true }, async ({ body, user, token }) => {
     const u = db.get('SELECT password_hash FROM users WHERE id=?', [user.id]);
     if (!(await verifyPassword(String(body.current_password || ''), u.password_hash))) bad('wrong_password', 'current_password');
@@ -338,8 +346,11 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
 
   // --- catalog
   r('GET', '/catalog/home', () => {
-    const cats = db.all(`SELECT c.*, (SELECT COUNT(*) FROM products p JOIN sellers s ON s.id=p.seller_id WHERE p.category_id=c.id AND p.status='approved' AND s.status='approved') AS count
-                         FROM categories c WHERE parent_id IS NULL ORDER BY sort`);
+    const live = "p.category_id=c.id AND p.status='approved' AND s.status='approved'";
+    const cats = db.all(`SELECT c.*, (SELECT COUNT(*) FROM products p JOIN sellers s ON s.id=p.seller_id WHERE ${live}) AS count,
+                         (SELECT MIN(p.price_qepik) FROM products p JOIN sellers s ON s.id=p.seller_id WHERE ${live}) AS min_price
+                         FROM categories c WHERE parent_id IS NULL ORDER BY sort`)
+      .map((c) => ({ ...c, brands: db.all(`SELECT b.name FROM products p JOIN sellers s ON s.id=p.seller_id JOIN brands b ON b.id=p.brand_id WHERE ${live.replace(/c\.id/g, '?')} GROUP BY b.id ORDER BY COUNT(*) DESC LIMIT 3`, [c.id]).map((b) => b.name) }));
     const featured = attachAttrs(db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' AND p.compare_at_qepik IS NOT NULL ORDER BY p.id LIMIT 8`)).map(publicProduct);
     const brands = db.all(`SELECT b.name, COUNT(p.id) AS n FROM brands b JOIN products p ON p.brand_id=b.id AND p.status='approved' GROUP BY b.id ORDER BY n DESC LIMIT 12`);
     const sellers = db.all("SELECT id, store_name, slug, rating FROM sellers WHERE status='approved' ORDER BY rating DESC");
