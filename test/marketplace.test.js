@@ -202,3 +202,50 @@ test('password-free role switch exists only in the in-browser demo', async () =>
   assert.equal(r.status, 200); assert.equal(r.body.portal, 'seller');
   assert.equal((await app.handle({ method: 'GET', path: '/seller/dashboard', body: {}, token: r.setToken, query: {} })).status, 200);
 });
+
+test('Google sign-in: new buyer gets an account, a seller only with an existing store e-mail, admin never, bad tokens refused', async () => {
+  const { openDb } = await import('../src/db/node-sqlite.js');
+  const { createApp, migrate } = await import('../src/core/app.js');
+  const { seed } = await import('../src/core/seed.js');
+  const db = openDb(); migrate(db); await seed(db, { hashes: {} });
+  const CID = 'test-client.apps.googleusercontent.com';
+  const claims = (o) => ({ iss: 'https://accounts.google.com', aud: CID, exp: String(Math.floor(Date.now() / 1000) + 600), email_verified: 'true', name: 'Test', ...o });
+  const tokens = new Map();
+  const app = createApp({ db, googleClientId: CID, googleVerify: async (t) => { if (!tokens.has(t)) throw new Error('bad'); return tokens.get(t); } });
+  const g = (cred, portal) => app.handle({ method: 'POST', path: '/auth/google', body: { credential: cred, portal }, query: {} });
+  tokens.set('new', claims({ email: 'Yeni@Gmail.com' }));
+  const r = await g('new', 'buyer'); assert.equal(r.status, 200); assert.ok(r.setToken);
+  assert.equal(db.get("SELECT role FROM users WHERE email='yeni@gmail.com'").role, 'buyer');
+  assert.equal((await g('new', 'buyer')).status, 200); // second time: same account
+  assert.equal(db.all("SELECT id FROM users WHERE email='yeni@gmail.com'").length, 1);
+  assert.equal((await g('new', 'seller')).status, 403); // no store with this e-mail
+  tokens.set('seller', claims({ email: 'satici1@demo.az' }));
+  const s = await g('seller', 'seller'); assert.equal(s.status, 200);
+  assert.equal((await app.handle({ method: 'GET', path: '/seller/dashboard', body: {}, token: s.setToken, query: {} })).status, 200);
+  tokens.set('admin', claims({ email: 'admin@demo.az' }));
+  assert.equal((await g('admin', 'admin')).status, 403); // admin portal ignored → buyer portal, admin account refused
+  tokens.set('aud', claims({ email: 'x@gmail.com', aud: 'other' })); assert.equal((await g('aud', 'buyer')).status, 401);
+  tokens.set('unv', claims({ email: 'y@gmail.com', email_verified: 'false' })); assert.equal((await g('unv', 'buyer')).status, 401);
+  tokens.set('old', claims({ email: 'z@gmail.com', exp: '1000' })); assert.equal((await g('old', 'buyer')).status, 401);
+  assert.equal((await g('forged', 'buyer')).status, 401);
+  const off = createApp({ db });
+  assert.equal((await off.handle({ method: 'POST', path: '/auth/google', body: { credential: 'new' }, query: {} })).status, 404);
+});
+
+test('Google token signature: real RS256 check against the published keys', async () => {
+  const { googleVerifier } = await import('../src/core/google.js');
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const sign = async (claims, kid = 'k1') => { const d = enc({ alg: 'RS256', kid, typ: 'JWT' }) + '.' + enc(claims);
+    return d + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(d))).toString('base64url'); };
+  let fetched = 0;
+  const verify = googleVerifier({ fetchKeys: async () => { fetched++; return { keys: [{ ...pub, kid: 'k1' }] }; } });
+  const t = await sign({ email: 'a@gmail.com', aud: 'x' });
+  assert.equal((await verify(t)).email, 'a@gmail.com');
+  const [h, p, s] = t.split('.');
+  await assert.rejects(verify(h + '.' + enc({ email: 'admin@demo.az', aud: 'x' }) + '.' + s)); // changed claims
+  await assert.rejects(verify(await sign({ email: 'a@gmail.com' }, 'other'))); // unknown key
+  await assert.rejects(verify(enc({ alg: 'none', kid: 'k1' }) + '.' + p + '.')); // unsigned
+  assert.ok(fetched >= 1);
+});

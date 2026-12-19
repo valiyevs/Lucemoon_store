@@ -4,6 +4,9 @@ import { createApp, migrate } from './core/app.js';
 import { seed, seedOrders } from './core/seed.js';
 import { SEED_HASHES } from './core/seed-hashes.js';
 import { wrapSqlJs } from './db/sqljs.js';
+import { googleVerifier } from './core/google.js';
+import { SITE } from './site-config.js';
+const G = { googleVerify: googleVerifier(), googleClientId: SITE.googleClientId };
 
 // the key changes with the sample data version (v3: real descriptions) and when the passwords change, so a browser with older saved data starts fresh
 const KEY = 'em_demo_db_v3_' + [...JSON.stringify(SEED_HASHES)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), TOKEN = 'em_demo_token';
@@ -24,14 +27,14 @@ async function fresh() {
   raw = new SQL.Database(); const db = wrapSqlJs(raw); migrate(db);
   status('Nümunə mağazalar və məhsullar hazırlanır…');
   await seed(db, { hashes: SEED_HASHES }); // each sample account has its own password; only hashes ship with the site
-  app = createApp({ db, demo: true }); await seedOrders(app); token = null; store.del(TOKEN); save();
+  app = createApp({ db, demo: true, ...G }); await seedOrders(app); token = null; store.del(TOKEN); save();
 }
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(KEY, b64.enc(raw.export())), 300); }
 const ready = (async () => {
   status('Demo yüklənir…');
   SQL = await loadSql();
   const saved = store.get(KEY);
-  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); migrate(db); app = createApp({ db, demo: true }); return; } catch { /* corrupted: start over */ } }
+  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); migrate(db); app = createApp({ db, demo: true, ...G }); return; } catch { /* corrupted: start over */ } }
   await fresh();
 })();
 

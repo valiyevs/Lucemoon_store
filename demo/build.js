@@ -25,6 +25,10 @@ for (const f of ['sql-wasm.js', 'sql-wasm.wasm', 'sql-asm.js']) cpSync(join(sqlD
 let html = readFileSync(join(root, 'public/index.html'), 'utf8');
 html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Navy and amber design with a crescent-in-bulb logo, a photo hero of a lit living room, white product cards with amber add-to-cart buttons, a 360° product viewer, dark navy seller and admin sidebars and mobile bottom navigation, in Azerbaijani with a working Russian and English switch, similar to a modern multi-vendor e-commerce app.">')
   .replace('<script type="module" src="app.js"></script>', '<script type="module" src="boot.js"></script>\n<script type="module" src="app.js"></script>');
+if (process.env.GOOGLE_CLIENT_ID) { // Vercel variable wins over site-config.js
+  const f = join(out, 'site-config.js');
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/googleClientId: '[^']*'/, `googleClientId: ${JSON.stringify(process.env.GOOGLE_CLIENT_ID.trim())}`));
+}
 writeFileSync(join(out, 'app.html'), html); // shell for addresses with no ready page (cart, cabinets, search with filters)
 { // ready pages for search engines and link previews, sitemap.xml, robots.txt
   const { prerender } = await import('./prerender.js');

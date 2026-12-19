@@ -5,9 +5,10 @@ export const SITE = {
   voen: '',      // tax ID (10 digits)
   address: '',   // legal / office address
   phone: '',     // e.g. "+994 12 345 67 89"
-  whatsapp: '',  // digits only with country code, e.g. "994501234567"
+  whatsapp: '994103130017',  // digits only with country code, e.g. "994501234567"
   email: '',
   hours: '',     // e.g. "B.e.–Şənbə, 09:00–19:00"
+  googleClientId: '', // Google sign-in: OAuth 2.0 web client ID (public), "....apps.googleusercontent.com"
   ga4: '',       // Google Analytics 4 measurement ID, "G-XXXXXXXXXX"
   metrica: ''    // Yandex Metrica counter number
 };

@@ -6,6 +6,8 @@ import { SITE } from './site-config.js';
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const v = (val, label) => (val ? h(val) : `<span class="tbd">[${h(label)}]</span>`);
 export const waLink = () => (SITE.whatsapp ? 'https://wa.me/' + String(SITE.whatsapp).replace(/\D/g, '') : '');
+// +994 10 313 00 17
+const waShow = () => String(SITE.whatsapp).replace(/\D/g, '').replace(/^(994)(\d{2})(\d{3})(\d{2})(\d{2})$/, '+$1 $2 $3 $4 $5');
 const telLink = () => (SITE.phone ? `<a href="tel:${h(SITE.phone.replace(/[^\d+]/g, ''))}">${h(SITE.phone)}</a>` : v('', 'telefon nömrəsi'));
 const mailLink = () => (SITE.email ? `<a href="mailto:${h(SITE.email)}">${h(SITE.email)}</a>` : v('', 'e-poçt'));
 
@@ -18,7 +20,7 @@ const company = () => `<dl class="req">
 </dl>`;
 const contacts = () => `<dl class="req">
   <dt>Telefon</dt><dd>${telLink()}</dd>
-  <dt>WhatsApp</dt><dd>${SITE.whatsapp ? `<a href="${waLink()}" target="_blank" rel="noopener">WhatsApp-da yazın</a>` : v('', 'WhatsApp nömrəsi')}</dd>
+  <dt>WhatsApp</dt><dd>${SITE.whatsapp ? `<a href="${waLink()}" target="_blank" rel="noopener">${h(waShow())}</a>` : v('', 'WhatsApp nömrəsi')}</dd>
   <dt>E-poçt</dt><dd>${mailLink()}</dd>
   <dt>İş saatları</dt><dd>${v(SITE.hours, 'iş saatları')}</dd>
   <dt>Ünvan</dt><dd>${v(SITE.address, 'ofis ünvanı')}</dd>

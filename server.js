@@ -8,6 +8,8 @@ import { createApp, migrate } from './src/core/app.js';
 import { seed, seedOrders } from './src/core/seed.js';
 import { hashesFromEnv } from './src/core/seed-passwords.js';
 import { hashPassword } from './src/core/crypto.js';
+import { googleVerifier } from './src/core/google.js';
+import { SITE } from './public/site-config.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DB_FILE = process.env.DB_FILE || './data/marketplace.db';
@@ -19,7 +21,7 @@ await import('node:fs').then((fs) => fs.mkdirSync(join(DB_FILE, '..'), { recursi
 const fresh = !existsSync(DB_FILE);
 const db = openDb(DB_FILE);
 migrate(db);
-const app = createApp({ db });
+const app = createApp({ db, googleVerify: googleVerifier(), googleClientId: process.env.GOOGLE_CLIENT_ID || SITE.googleClientId });
 if (fresh) { const { hashes, skipped } = await hashesFromEnv(process.env, hashPassword); if (skipped.length) console.log('No password set, account locked:', skipped.join(', ')); await seed(db, { hashes }); const n = await seedOrders(app); console.log('Seeded sample data, orders:', n.join(', ')); }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png' };

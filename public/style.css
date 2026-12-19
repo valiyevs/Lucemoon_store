@@ -1340,3 +1340,8 @@ th{background:var(--soft);font:600 12.5px var(--text)}
 .wafab span{display:none}
 body.has-fab .wafab{bottom:calc(var(--tab) + 82px + env(safe-area-inset-bottom))}
 @media(min-width:960px){.wafab{right:24px;bottom:24px}.wafab span{display:inline}body.has-fab .wafab{bottom:24px}}
+/* Sign in with Google */
+.gsso{margin-top:14px}
+.gsso .or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin-bottom:12px}
+.gsso .or::before,.gsso .or::after{content:"";flex:1;height:1px;background:var(--line)}
+.gsso #gbtn{display:flex;justify-content:center;min-height:44px}

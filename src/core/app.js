@@ -54,7 +54,9 @@ const PERMS = {
 /* ------------------------------------------------------------------ app */
 // demo: true only in the in-browser demo, where every visitor has their own copy of the data;
 // it adds a password-free role switch for showing the cabinets. The Node server never sets it.
-export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false }) {
+// googleVerify(credential) checks a Google sign-in token and returns its claims ({ aud, iss, exp, email, email_verified, name });
+// googleClientId is the OAuth client the token must be issued for. Without both, Google sign-in is off.
+export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false, googleVerify = null, googleClientId = '' }) {
   const iso = (d = now()) => d.toISOString();
   const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
   const setting = (k, def) => { const r = db.get('SELECT value FROM settings WHERE key=?', [k]); return r ? r.value : def; };
@@ -311,6 +313,26 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!ok) { a.n++; loginAttempts.set(key, a); if (u) audit(u.id, 'auth.login_failed', 'user', u.id, { portal }); throw new HttpError(401, 'bad_credentials'); }
     loginAttempts.delete(key);
     if (portal !== 'buyer') audit(u.id, 'auth.login', 'user', u.id, { portal });
+    return { body: { ok: true, portal, must_change_pw: !!u.must_change_pw }, setToken: await createSession(u.id, portal) };
+  });
+  // Sign in with Google: buyers get an account on first use; a seller signs in only with the e-mail their store account
+  // already has. The admin cabinet stays password-only.
+  r('POST', '/auth/google', async ({ body }) => {
+    if (!googleVerify || !googleClientId) throw new HttpError(404, 'not_found');
+    const portal = ['buyer', 'seller'].includes(body.portal) ? body.portal : 'buyer';
+    let c; try { c = await googleVerify(String(body.credential || '')); } catch { c = null; }
+    const okIss = c && ['accounts.google.com', 'https://accounts.google.com'].includes(c.iss);
+    if (!c || !okIss || c.aud !== googleClientId || !(Number(c.exp) * 1000 > now().getTime()) || !(c.email_verified === true || c.email_verified === 'true') || !c.email)
+      throw new HttpError(401, 'google_failed');
+    const email = String(c.email).trim().toLowerCase();
+    let u = db.get('SELECT * FROM users WHERE email=?', [email]);
+    if (!u && portal === 'buyer') {
+      const id = db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)',
+        [email, null, String(c.name || email.split('@')[0]).slice(0, 80), 'google$', 'buyer', iso()]).lastInsertRowid;
+      u = db.get('SELECT * FROM users WHERE id=?', [Number(id)]);
+    }
+    if (!u || !portalAllows(u, portal)) throw new HttpError(403, 'google_no_account');
+    audit(u.id, 'auth.google', 'user', u.id, { portal });
     return { body: { ok: true, portal, must_change_pw: !!u.must_change_pw }, setToken: await createSession(u.id, portal) };
   });
   if (demo) r('POST', '/demo/switch', async ({ body }) => {

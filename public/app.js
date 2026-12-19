@@ -8,6 +8,7 @@ import { installI18n, setTitle } from './i18n.js';
 import { autoJob } from './3d/auto.js';
 import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
+import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
@@ -17,7 +18,7 @@ const pct = (bps) => (bps / 100).toLocaleString('az', { maximumFractionDigits: 2
 const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'];
 const date = (s) => { if (!s) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Baku' }).formatToParts(new Date(s)).map((x) => [x.type, x.value])); return `${p.day} ${MON[p.month - 1]}, ${p.hour}:${p.minute}`; };
 
-const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir',
+const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
   too_many_attempts: 'Çox sayda cəhd. 10 dəqiqə sonra yenidən yoxlayın', unauthorized: 'Davam etmək üçün daxil olun', forbidden: 'Bu əməliyyata icazəniz yoxdur', not_found: 'Tapılmadı',
   seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
   empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
@@ -509,6 +510,7 @@ function authPage(p, q) {
     <form id="lf"><label>E-poçt<input name="email" type="email" required autocomplete="username" inputmode="email"></label>
     <label>Parol<span class="pwrap"><input name="password" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Daxil ol</button><p id="le" class="small" style="color:var(--bad)" role="alert"></p></form>
+    ${SITE.googleClientId && p !== 'admin' ? '<div class="gsso"><span class="or">və ya</span><div id="gbtn"></div></div>' : ''}
     ${P.reg ? `<p class="small muted" style="text-align:center;margin:14px 0 0">${P.reg[1]} <a href="${P.reg[0]}" data-go="${P.reg[0]}">${P.reg[2]}</a></p>` : ''}</div>
     ${p !== 'admin' ? `<nav class="aswitch" aria-label="Kabinetlər"><a href="/login" data-go="/login" class="${p === 'buyer' ? 'on' : ''}">${icon('user')} Alıcı</a><a href="/seller/login" data-go="/seller/login" class="${p === 'seller' ? 'on' : ''}">${icon('store')} Satıcı</a></nav>` : ''}</div>`;
   pwEyes(view);
@@ -516,6 +518,22 @@ function authPage(p, q) {
     try { const r = await api('POST', '/auth/login', { ...Object.fromEntries(new FormData(e.target)), portal: p }); await loadMe();
       go(r.must_change_pw ? HOME[p] + '/security' : (q.next && !/login/.test(q.next) ? q.next : HOME[p])); }
     catch (err) { $('#le').textContent = err.message; b.disabled = false; } };
+  if (SITE.googleClientId && p !== 'admin') googleButton($('#gbtn'), p, q);
+}
+/* Sign in with Google (Google Identity Services). Shown only when a client ID is set in site-config.js. */
+let gsiLoad;
+function googleButton(el, p, q) {
+  if (!el) return;
+  gsiLoad = gsiLoad || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = res; s.onerror = rej; document.head.append(s); });
+  gsiLoad.then(() => {
+    if (!el.isConnected) return;
+    google.accounts.id.initialize({ client_id: SITE.googleClientId, ux_mode: 'popup', callback: async (r) => {
+      try { const out = await api('POST', '/auth/google', { credential: r.credential, portal: p }); await loadMe();
+        go(out.must_change_pw ? HOME[p] + '/security' : (q.next && !/login/.test(q.next) ? q.next : HOME[p])); }
+      catch (err) { $('#le').textContent = err.message; } } });
+    const lang = (document.documentElement.lang || 'az');
+    google.accounts.id.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: lang, width: Math.min(el.clientWidth || 320, 400) });
+  }).catch(() => { el.textContent = 'Google girişi yüklənmədi'; });
 }
 function pwEyes(root) { root.querySelectorAll('.pwrap .eye').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Parolu gizlət' : 'Parolu göstər'); })); }
 on('/login', (q) => authPage('buyer', q));

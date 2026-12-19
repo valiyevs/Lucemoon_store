@@ -926,6 +926,10 @@ const T = {
   'Saytdan necə istifadə edildiyini ölçmək üçün statistika xidmətindən istifadə edirik:': ['Чтобы понимать, как используется сайт, мы пользуемся сервисом статистики:', 'To measure how the site is used, we use a statistics service:'],
   'Hüquqlarınız': ['Ваши права', 'Your rights'],
   'Məlumatlarınıza baxmaq, onları düzəltmək və ya silinməsini istəmək üçün bizə yazın. Məlumatlar “Fərdi məlumatlar haqqında” Azərbaycan Respublikasının Qanununa uyğun emal edilir.': ['Чтобы посмотреть свои данные, исправить их или попросить удалить, напишите нам. Данные обрабатываются в соответствии с Законом Азербайджанской Республики «О персональных данных».', 'To see, correct or ask us to delete your data, write to us. Data is processed under the Law of the Republic of Azerbaijan “On Personal Data”.'],
+  'və ya': ['или', 'or'],
+  'Google ilə giriş alınmadı, yenidən cəhd edin': ['Не удалось войти через Google, попробуйте ещё раз', 'Google sign-in failed, please try again'],
+  'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur': ['В этом кабинете нет аккаунта с e-mail этого аккаунта Google', 'There is no account in this cabinet with this Google account’s email'],
+  'Google girişi yüklənmədi': ['Вход через Google не загрузился', 'Google sign-in did not load'],
 };
 
 // trailing-space variants above only kept keys unique; normalise them
