@@ -140,6 +140,8 @@ function syncDoc() {
   document.title = lang === 'az' ? titleAz : tr(titleAz);
   document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.lang || 'az') === lang)));
 }
+// the app sets each page's title in Azerbaijani; the visitor sees it in their language
+export function setTitle(az) { titleAz = az; if (document.body) syncDoc(); }
 export function setLang(l) {
   if (!LANGS.includes(l) || l === lang) return;
   lang = l; try { localStorage.setItem('em_lang', l); } catch {}

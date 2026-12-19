@@ -2,5 +2,10 @@
   "framework": null,
   "installCommand": "npm install",
   "buildCommand": "npm run build:demo",
-  "outputDirectory": "demo/dist"
+  "outputDirectory": "demo/dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/((?!.*\\.).*)", "destination": "/app.html" }
+  ]
 }
