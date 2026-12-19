@@ -8,6 +8,12 @@ const root = new URL('..', import.meta.url).pathname, out = join(root, 'demo/dis
 const sqlDist = join(dirname(createRequire(import.meta.url).resolve('sql.js')));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 cpSync(join(root, 'src/core'), join(out, 'core'), { recursive: true });
+{ // each account's password comes from its LM_PASS_* variable; only the hashes go into the site
+  const { hashesFromEnv } = await import('../src/core/seed-passwords.js'); const { hashPassword } = await import('../src/core/crypto.js');
+  const { hashes, skipped } = await hashesFromEnv(process.env, hashPassword);
+  writeFileSync(join(out, 'core/seed-hashes.js'), `export const SEED_HASHES = ${JSON.stringify(hashes)};\n`);
+  console.log('passwords set for', Object.keys(hashes).length, 'accounts' + (skipped.length ? '; not set (account locked): ' + skipped.join(', ') : ''));
+}
 mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/sqljs.js'));
 for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'i18n.js', 'i18n-dict.js']) cpSync(join(root, 'public', f), join(out, f));
 cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));

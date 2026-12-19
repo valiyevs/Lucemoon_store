@@ -12,7 +12,26 @@ npm test           # 9 tests: money, order statuses, ledger, tenant isolation, p
 npm run reset      # start again from fresh sample data
 ```
 
-Sample accounts (password `demo1234`): `admin@demo.az`, `satici1@demo.az` … `satici5@demo.az` (satici5 is waiting for approval), `alici@demo.az`.
+### Separate cabinets and passwords
+Three cabinets, each with its own address and sign-in; an account opens only its own cabinet (checked on the server):
+
+| Cabinet | Address | Accounts |
+|---|---|---|
+| Buyer | `/#/login`, then `/#/account` | buyers (self-registration at `/#/register`) |
+| Seller | `/#/seller/login`, then `/#/seller` | store owners (`/#/sell` registers account + store) and their staff |
+| Admin | `/#/admin/login`, then `/#/admin` | platform admins only (not linked from the public site) |
+
+Every sample account has its own password, set as an environment variable (Vercel: Project → Settings → Environment Variables, then redeploy).
+Only PBKDF2 hashes reach the site; an account whose variable is missing cannot sign in.
+
+| Variable | Account |
+|---|---|
+| `LM_PASS_ADMIN` | `admin@demo.az` |
+| `LM_PASS_SATICI1` … `LM_PASS_SATICI5` | `satici1@demo.az` … `satici5@demo.az` (satici5 waits for approval) |
+| `LM_PASS_ALICI` | `alici@demo.az` |
+
+Passwords can then be changed in each cabinet (Parol). Store owners add staff in İşçilər: each gets its own account and a one-time password that must be changed at first sign-in.
+In the browser demo each visitor's data lives in their own browser, so a password changed there applies to that browser only; the Node server (`npm start`) keeps one shared database.
 
 ## Browser demo (no server)
 

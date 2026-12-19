@@ -6,10 +6,10 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, phone TEXT, name TEXT NOT NULL,
   password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('buyer','seller','admin')),
-  created_at TEXT NOT NULL);
+  must_change_pw INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at TEXT NOT NULL);
+  portal TEXT NOT NULL DEFAULT 'buyer', expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sellers (
   id INTEGER PRIMARY KEY, store_name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
   legal_type TEXT NOT NULL CHECK (legal_type IN ('company','entrepreneur')),

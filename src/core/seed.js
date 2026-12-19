@@ -96,7 +96,9 @@ const SELLERS = [
   ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, 0, '']
 ];
 
-export async function seed(db, { password = 'demo1234', iterations = 120000 } = {}) {
+// passwords: a map email -> stored PBKDF2 hash (each account its own password), or one plain `password` for tests.
+// An account with neither gets a hash that never matches, so it cannot sign in until a password is set.
+export async function seed(db, { password = null, hashes = {}, iterations = 120000 } = {}) {
   const t = new Date().toISOString();
   db.exec('BEGIN');
   try {
@@ -112,7 +114,7 @@ export async function seed(db, { password = 'demo1234', iterations = 120000 } = 
       ...SELLERS.map((s, i) => [`satici${i + 1}@demo.az`, s[0] + ' sahibi', 'seller', s[5]])];
     const ids = {};
     for (const [email, name, role, phone] of users) {
-      const hash = await hashPassword(password, iterations);
+      const hash = hashes[email] || (password ? await hashPassword(password, iterations) : 'locked$');
       ids[email] = Number(db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, role, t]).lastInsertRowid);
     }
     SELLERS.forEach(([name, lt, voen, iban, addr, phone, status, fee, free, rating, pickup], i) => {
@@ -145,7 +147,7 @@ export async function seed(db, { password = 'demo1234', iterations = 120000 } = 
 // A few orders through the real API so dashboards are not empty.
 export async function seedOrders(app) {
   const call = (method, path, body, token) => app.handle({ method, path, body, token, query: {} });
-  const login = async (email) => (await call('POST', '/auth/login', { email, password: 'demo1234' })).setToken;
+  const login = (email) => app.internals.sessionFor(email, email.startsWith('alici') ? 'buyer' : 'seller');
   const buyer = await login('alici@demo.az');
   const buyerInfo = { name: 'Rəşad Məmmədov', phone: '+994501234567', city: 'Bakı', address: 'Nizami r., Füzuli küç. 20, mənzil 14' };
   const o1 = await call('POST', '/checkout', { items: [{ productId: 1, qty: 2 }, { productId: 10, qty: 4 }, { productId: 30, qty: 6 }], buyer: buyerInfo, paymentMethod: 'card' }, buyer);

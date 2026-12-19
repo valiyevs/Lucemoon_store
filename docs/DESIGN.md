@@ -81,3 +81,8 @@ Rebuilt to match Shahin's Stitch screens (home, catalog with filters, product, c
   comma-separated parts, then catalogue PHRASES (product types, colours, units, cable grades, addresses).
 - Store names, brands, models, SKUs and part numbers are not translated. Russian uses ВВГнг / ШВВП / АВВГ and мм², Вт, кВт, м.
 - To add text: add the Azerbaijani string as a key in `i18n-dict.js` with `['русский', 'English']`.
+
+## Cabinets (v9)
+- Buyer, seller and admin cabinets are separate: own address, own sign-in page, own session (`sessions.portal`). The server accepts a cabinet's routes only with that cabinet's session and answers 401 with the cabinet name, so the client opens the right sign-in.
+- All three cabinets share one shell: navy sidebar (desktop) or a scrolling tab row (phone), with Parol and Çıxış at the end.
+- Sign-in pages: one card per cabinet, coloured top edge (buyer blue, seller amber, admin navy), show/hide password button.

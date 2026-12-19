@@ -20,8 +20,10 @@ test('seller A cannot read or change seller B products, orders or finances', asy
   assert.equal((await call('POST', `/seller/orders/${bOrder}/status`, { to: 'accepted' }, a)).status, 404);
   assert.ok((await call('GET', '/seller/orders', {}, a)).body.every((x) => x.seller_id === 1));
   const buyerTok = await login('alici@demo.az');
-  assert.equal((await call('GET', '/seller/finance', {}, buyerTok)).status, 403);
-  assert.equal((await call('GET', '/admin/reports', {}, a)).status, 403);
+  const f = await call('GET', '/seller/finance', {}, buyerTok);
+  assert.equal(f.status, 401); assert.equal(f.body.portal, 'seller'); // a buyer session never opens the seller cabinet
+  const r = await call('GET', '/admin/reports', {}, a);
+  assert.equal(r.status, 401); assert.equal(r.body.portal, 'admin');
 });
 
 test('multi-seller card checkout splits into sub-orders, payment, delivery and payout balance', async () => {
@@ -127,4 +129,63 @@ test('commission rules: seller override beats category beats default', async () 
   await call('PUT', '/admin/sellers/1', { commission_bps: 500 }, admin);
   co = await call('POST', '/checkout', { items: [{ productId: kabel.id, qty: 1 }], buyer, paymentMethod: 'cod' });
   assert.equal(db.get('SELECT commission_bps FROM order_items ORDER BY id DESC LIMIT 1').commission_bps, 500);
+});
+
+test('cabinets are separate: each account signs in only to its own cabinet', async () => {
+  const { call } = await setup();
+  const tryLogin = async (email, portal) => (await call('POST', '/auth/login', { email, password: 'demo1234', portal })).status;
+  assert.equal(await tryLogin('admin@demo.az', 'admin'), 200);
+  assert.equal(await tryLogin('admin@demo.az', 'seller'), 401);
+  assert.equal(await tryLogin('admin@demo.az', 'buyer'), 401);
+  assert.equal(await tryLogin('satici1@demo.az', 'seller'), 200);
+  assert.equal(await tryLogin('satici1@demo.az', 'admin'), 401);
+  assert.equal(await tryLogin('satici1@demo.az', 'buyer'), 401);
+  assert.equal(await tryLogin('alici@demo.az', 'buyer'), 200);
+  assert.equal(await tryLogin('alici@demo.az', 'seller'), 401);
+  assert.equal(await tryLogin('alici@demo.az', 'admin'), 401);
+  // a seller session cannot use admin routes, an admin session cannot use seller routes
+  const adminTok = (await call('POST', '/auth/login', { email: 'admin@demo.az', password: 'demo1234', portal: 'admin' })).setToken;
+  assert.equal((await call('GET', '/seller/dashboard', {}, adminTok)).status, 401);
+});
+
+test('accounts without a password cannot sign in; password change signs out other devices', async () => {
+  const { openDb } = await import('../src/db/node-sqlite.js');
+  const { createApp, migrate } = await import('../src/core/app.js');
+  const { seed } = await import('../src/core/seed.js');
+  const db = openDb(); migrate(db); await seed(db, { hashes: {} });
+  const app = createApp({ db });
+  const r = await app.handle({ method: 'POST', path: '/auth/login', body: { email: 'admin@demo.az', password: 'demo1234', portal: 'admin' }, query: {} });
+  assert.equal(r.status, 401);
+  const { call, login } = await setup();
+  const t1 = await login('satici1@demo.az'); const t2 = await login('satici1@demo.az');
+  assert.equal((await call('POST', '/auth/password', { current_password: 'wrong', new_password: 'NewPassw0rd!' }, t1)).body.error, 'wrong_password');
+  assert.equal((await call('POST', '/auth/password', { current_password: 'demo1234', new_password: 'NewPassw0rd!' }, t1)).status, 200);
+  assert.equal((await call('GET', '/seller/dashboard', {}, t1)).status, 200);
+  assert.equal((await call('GET', '/seller/dashboard', {}, t2)).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'satici1@demo.az', password: 'NewPassw0rd!', portal: 'seller' })).status, 200);
+});
+
+test('staff get their own account with a one-time password that must be changed', async () => {
+  const { call, login } = await setup();
+  const owner = await login('satici1@demo.az');
+  const add = await call('POST', '/seller/staff', { name: 'Anbar İşçisi', email: 'anbar@volt.az', role: 'warehouse' }, owner);
+  assert.equal(add.status, 201); assert.ok(add.body.temp_password.length >= 12);
+  const lg = await call('POST', '/auth/login', { email: 'anbar@volt.az', password: add.body.temp_password, portal: 'seller' });
+  assert.equal(lg.status, 200); assert.equal(lg.body.must_change_pw, true);
+  const st = lg.setToken;
+  assert.equal((await call('PATCH', '/seller/products/1', { stock: 5 }, st)).body.error, 'password_change_required');
+  assert.equal((await call('POST', '/auth/password', { current_password: add.body.temp_password, new_password: 'Anbar-2026-ok' }, st)).status, 200);
+  assert.equal((await call('GET', '/seller/finance', {}, st)).status, 403); // warehouse cannot see finance
+  assert.equal((await call('POST', `/seller/staff/${add.body.id}/remove`, {}, owner)).status, 200);
+  assert.equal((await call('GET', '/seller/orders', {}, st)).status, 401);
+});
+
+test('seller registration creates the account and the store in one step', async () => {
+  const { call, login } = await setup();
+  const r = await call('POST', '/auth/register-seller', { name: 'Elçin Quliyev', email: 'elcin@shop.az', phone: '0501112244', password: 'GoodPass123',
+    store_name: 'Elçin Elektrik', legal_type: 'entrepreneur', voen: '1234567891', iban: 'AZ21NABZ00000000137010001945', legal_address: 'Bakı, Test küç. 5', contact_phone: '+994501112244' });
+  assert.equal(r.status, 201);
+  const me = (await call('GET', '/me', {}, r.setToken)).body;
+  assert.equal(me.user.portal, 'seller'); assert.equal(me.seller.status, 'pending');
+  assert.equal((await call('POST', '/auth/login', { email: 'elcin@shop.az', password: 'GoodPass123', portal: 'buyer' })).status, 401);
 });

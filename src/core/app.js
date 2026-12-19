@@ -1,4 +1,4 @@
-import { randomToken, hashPassword, verifyPassword } from './crypto.js';
+import { randomToken, randomPassword, hashPassword, verifyPassword } from './crypto.js';
 import { assertTransition, canTransition } from './status.js';
 import { commissionFor, resolveCommissionBps } from './commission.js';
 import { MockPaymentProvider } from './payment.js';
@@ -7,7 +7,7 @@ import { toQepik } from './money.js';
 import { SCHEMA } from './schema.js';
 
 /* ------------------------------------------------------------------ helpers */
-class HttpError extends Error { constructor(status, code, field) { super(code); this.status = status; this.code = code; this.field = field; } }
+class HttpError extends Error { constructor(status, code, field, extra) { super(code); this.status = status; this.code = code; this.field = field; this.extra = extra; } }
 const bad = (code, field) => { throw new HttpError(400, code, field); };
 const notFound = () => { throw new HttpError(404, 'not_found'); };
 const forbidden = () => { throw new HttpError(403, 'forbidden'); };
@@ -81,16 +81,49 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
 
   /* ---------------- auth */
   const loginAttempts = new Map();
-  async function createSession(userId) {
+  // Each cabinet (buyer, seller, admin) has its own sign-in: a session belongs to one portal, and the
+  // cabinet's routes accept only sessions of that portal. An account can enter only its own cabinet.
+  const PORTALS = ['buyer', 'seller', 'admin'];
+  async function createSession(userId, portal = 'buyer') {
     const token = randomToken(32);
-    db.run('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)', [token, userId, iso(addDays(now(), 14))]);
+    db.run('INSERT INTO sessions (token, user_id, portal, expires_at) VALUES (?,?,?,?)', [token, userId, portal, iso(addDays(now(), portal === 'buyer' ? 14 : 1))]);
     return token;
   }
   function loadUser(token) {
     if (!token) return null;
-    const u = db.get(`SELECT u.id, u.email, u.name, u.phone, u.role FROM sessions s JOIN users u ON u.id=s.user_id
+    const u = db.get(`SELECT u.id, u.email, u.name, u.phone, u.role, u.must_change_pw, s.portal FROM sessions s JOIN users u ON u.id=s.user_id
                       WHERE s.token=? AND s.expires_at > ?`, [token, iso()]);
     return u || null;
+  }
+  function portalAllows(u, portal) {
+    if (portal === 'admin') return u.role === 'admin';
+    if (portal === 'seller') return u.role !== 'admin' && !!membership(u.id);
+    return u.role === 'buyer';
+  }
+  function storeFields(body) {
+    const store = str(body, 'store_name', { min: 2, max: 80 });
+    const legal = oneOf(body, 'legal_type', ['company', 'entrepreneur']);
+    const voen = str(body, 'voen'); if (!/^\d{10}$/.test(voen)) bad('invalid', 'voen');
+    const iban = str(body, 'iban').replace(/\s/g, '').toUpperCase(); if (!/^AZ\d{2}[A-Z]{4}[A-Z0-9]{20}$/.test(iban)) bad('invalid', 'iban');
+    const addr = str(body, 'legal_address', { min: 5 });
+    const phone = normPhone(body.contact_phone); if (!PHONE.test(phone)) bad('invalid', 'contact_phone');
+    let slug = slugify(store); if (db.get('SELECT 1 FROM sellers WHERE slug=?', [slug])) slug += '-' + randomToken(2);
+    return { store, legal, voen, iban, addr, phone, slug };
+  }
+  function createStore(userId, f) {
+    const id = Number(db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+      [f.store, f.slug, f.legal, f.voen, f.iban, f.addr, f.phone, 'pending', iso()]).lastInsertRowid);
+    db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [id, userId, 'owner']);
+    audit(userId, 'seller.apply', 'seller', id);
+    return id;
+  }
+  function newAccountFields(body) {
+    const name = str(body, 'name', { min: 2, max: 80 });
+    const email = str(body, 'email', { max: 120 }).toLowerCase(); if (!EMAIL.test(email)) bad('invalid', 'email');
+    const phone = normPhone(body.phone); if (!PHONE.test(phone)) bad('invalid', 'phone');
+    const pw = str(body, 'password', { min: 8, max: 128 });
+    if (db.get('SELECT 1 FROM users WHERE email=?', [email])) bad('email_taken', 'email');
+    return { name, email, phone, pw };
   }
   function membership(userId) {
     return db.get(`SELECT m.role AS member_role, s.* FROM seller_members m JOIN sellers s ON s.id=m.seller_id WHERE m.user_id=?`, [userId]) || null;
@@ -249,30 +282,51 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
 
   // --- auth
   r('POST', '/auth/register', async ({ body }) => {
-    const name = str(body, 'name', { min: 2, max: 80 });
-    const email = str(body, 'email', { max: 120 }).toLowerCase(); if (!EMAIL.test(email)) bad('invalid', 'email');
-    const phone = normPhone(body.phone); if (!PHONE.test(phone)) bad('invalid', 'phone');
-    const pw = str(body, 'password', { min: 8, max: 128 });
-    if (db.get('SELECT 1 FROM users WHERE email=?', [email])) bad('email_taken', 'email');
-    const hash = await hashPassword(pw);
-    const id = db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, 'buyer', iso()]).lastInsertRowid;
-    return { body: { ok: true }, setToken: await createSession(Number(id)) };
+    const a = newAccountFields(body);
+    const hash = await hashPassword(a.pw);
+    const id = db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [a.email, a.phone, a.name, hash, 'buyer', iso()]).lastInsertRowid;
+    return { body: { ok: true, portal: 'buyer' }, setToken: await createSession(Number(id), 'buyer') };
+  });
+  // a new store and its owner's account in one step; the account signs in to the seller cabinet only
+  r('POST', '/auth/register-seller', async ({ body }) => {
+    const a = newAccountFields(body); const f = storeFields(body);
+    const hash = await hashPassword(a.pw);
+    const ids = tx(() => {
+      const uid = Number(db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [a.email, a.phone, a.name, hash, 'seller', iso()]).lastInsertRowid);
+      return { uid, sid: createStore(uid, f) };
+    });
+    return { status: 201, body: { ok: true, portal: 'seller', id: ids.sid, status: 'pending' }, setToken: await createSession(ids.uid, 'seller') };
   });
   r('POST', '/auth/login', async ({ body }) => {
     const email = String(body.email || '').trim().toLowerCase();
-    const a = loginAttempts.get(email) || { n: 0, t: Date.now() };
+    const portal = PORTALS.includes(body.portal) ? body.portal : 'buyer';
+    const key = portal + ':' + email;
+    const a = loginAttempts.get(key) || { n: 0, t: Date.now() };
     if (Date.now() - a.t > 600000) { a.n = 0; a.t = Date.now(); }
-    if (a.n >= 10) throw new HttpError(429, 'too_many_attempts');
+    if (a.n >= (portal === 'buyer' ? 10 : 5)) throw new HttpError(429, 'too_many_attempts');
     const u = db.get('SELECT * FROM users WHERE email=?', [email]);
-    if (!u || !(await verifyPassword(String(body.password || ''), u.password_hash))) { a.n++; loginAttempts.set(email, a); throw new HttpError(401, 'bad_credentials'); }
-    loginAttempts.delete(email);
-    return { body: { ok: true }, setToken: await createSession(u.id) };
+    const ok = u && (await verifyPassword(String(body.password || ''), u.password_hash)) && portalAllows(u, portal);
+    if (!ok) { a.n++; loginAttempts.set(key, a); if (u) audit(u.id, 'auth.login_failed', 'user', u.id, { portal }); throw new HttpError(401, 'bad_credentials'); }
+    loginAttempts.delete(key);
+    if (portal !== 'buyer') audit(u.id, 'auth.login', 'user', u.id, { portal });
+    return { body: { ok: true, portal, must_change_pw: !!u.must_change_pw }, setToken: await createSession(u.id, portal) };
+  });
+  r('POST', '/auth/password', { auth: true }, async ({ body, user, token }) => {
+    const u = db.get('SELECT password_hash FROM users WHERE id=?', [user.id]);
+    if (!(await verifyPassword(String(body.current_password || ''), u.password_hash))) bad('wrong_password', 'current_password');
+    const pw = str(body, 'new_password', { min: 8, max: 128 });
+    if (pw === String(body.current_password)) bad('same_password', 'new_password');
+    db.run('UPDATE users SET password_hash=?, must_change_pw=0 WHERE id=?', [await hashPassword(pw), user.id]);
+    db.run('DELETE FROM sessions WHERE user_id=? AND token<>?', [user.id, token]); // sign out other devices
+    audit(user.id, 'auth.password_changed', 'user', user.id);
+    return { body: { ok: true } };
   });
   r('POST', '/auth/logout', ({ token }) => { if (token) db.run('DELETE FROM sessions WHERE token=?', [token]); return { body: { ok: true }, setToken: '' }; });
   r('GET', '/me', ({ user }) => {
     if (!user) return { body: { user: null } };
-    const m = membership(user.id);
-    const unread = db.get(`SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND (user_id=? ${m ? 'OR seller_id=' + Number(m.id) : ''})`, [user.id]).n;
+    const m = user.portal === 'seller' ? membership(user.id) : null;
+    const unread = m ? db.get('SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND seller_id=?', [m.id]).n
+      : db.get('SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND user_id=?', [user.id]).n;
     return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: m.rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason }, unread } };
   });
   r('GET', '/notifications', { auth: true }, ({ user }) => {
@@ -468,24 +522,18 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   });
 
   // --- seller onboarding & cabinet
-  r('POST', '/seller/apply', { auth: true }, ({ body, user }) => {
+  r('POST', '/seller/apply', { auth: true }, ({ body, user, token }) => {
     if (membership(user.id)) bad('already_seller');
-    const store = str(body, 'store_name', { min: 2, max: 80 });
-    const legal = oneOf(body, 'legal_type', ['company', 'entrepreneur']);
-    const voen = str(body, 'voen'); if (!/^\d{10}$/.test(voen)) bad('invalid', 'voen');
-    const iban = str(body, 'iban').replace(/\s/g, '').toUpperCase(); if (!/^AZ\d{2}[A-Z]{4}[A-Z0-9]{20}$/.test(iban)) bad('invalid', 'iban');
-    const addr = str(body, 'legal_address', { min: 5 });
-    const phone = normPhone(body.contact_phone); if (!PHONE.test(phone)) bad('invalid', 'contact_phone');
-    let slug = slugify(store); if (db.get('SELECT 1 FROM sellers WHERE slug=?', [slug])) slug += '-' + randomToken(2);
+    if (user.role === 'admin') forbidden();
+    const f = storeFields(body);
     const id = tx(() => {
-      const id = Number(db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-        [store, slug, legal, voen, iban, addr, phone, 'pending', iso()]).lastInsertRowid);
-      db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [id, user.id, 'owner']);
+      const id = createStore(user.id, f);
+      // the account moves to the seller cabinet: from now on it signs in there, not as a buyer
       if (user.role === 'buyer') db.run("UPDATE users SET role='seller' WHERE id=?", [user.id]);
-      audit(user.id, 'seller.apply', 'seller', id);
+      db.run("UPDATE sessions SET portal='seller' WHERE token=?", [token]);
       return id;
     });
-    return { status: 201, body: { id, status: 'pending' } };
+    return { status: 201, body: { id, status: 'pending', portal: 'seller' } };
   });
   r('GET', '/seller/dashboard', { seller: 'orders:read' }, ({ seller }) => {
     sweepCompleted();
@@ -609,15 +657,39 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { body: { ok: true } };
   });
   r('GET', '/seller/staff', { seller: 'orders:read' }, ({ seller }) => ({ body: db.all('SELECT u.id, u.name, u.email, m.role FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=?', [seller.id]) }));
-  r('POST', '/seller/staff', { seller: 'staff:write' }, ({ seller, body, user }) => {
+  // the owner creates a separate account for each team member; it gets a one-time password that must be changed at first sign-in
+  r('POST', '/seller/staff', { seller: 'staff:write' }, async ({ seller, body, user }) => {
     const role = oneOf(body, 'role', ['manager', 'warehouse', 'accountant']);
-    const u = db.get('SELECT id FROM users WHERE email=?', [String(body.email || '').trim().toLowerCase()]);
-    if (!u) bad('user_not_found', 'email');
-    if (membership(u.id)) bad('already_member', 'email');
-    db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [seller.id, u.id, role]);
-    db.run("UPDATE users SET role='seller' WHERE id=? AND role='buyer'", [u.id]);
-    audit(user.id, 'seller.staff_add', 'seller', seller.id, { user: u.id, role });
-    return { status: 201, body: { ok: true } };
+    const name = str(body, 'name', { min: 2, max: 80 });
+    const email = str(body, 'email', { max: 120 }).toLowerCase(); if (!EMAIL.test(email)) bad('invalid', 'email');
+    if (db.get('SELECT 1 FROM users WHERE email=?', [email])) bad('email_taken', 'email');
+    const temp = randomPassword(12); const hash = await hashPassword(temp);
+    const uid = tx(() => {
+      const uid = Number(db.run('INSERT INTO users (email, phone, name, password_hash, role, must_change_pw, created_at) VALUES (?,?,?,?,?,1,?)', [email, null, name, hash, 'seller', iso()]).lastInsertRowid);
+      db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [seller.id, uid, role]);
+      audit(user.id, 'seller.staff_add', 'seller', seller.id, { user: uid, role });
+      return uid;
+    });
+    return { status: 201, body: { ok: true, id: uid, email, temp_password: temp } };
+  });
+  r('POST', '/seller/staff/:id/reset', { seller: 'staff:write' }, async ({ seller, params, user }) => {
+    const m = db.get('SELECT m.role FROM seller_members m WHERE m.seller_id=? AND m.user_id=?', [seller.id, Number(params.id)]);
+    if (!m || m.role === 'owner') notFound();
+    const temp = randomPassword(12);
+    db.run('UPDATE users SET password_hash=?, must_change_pw=1 WHERE id=?', [await hashPassword(temp), Number(params.id)]);
+    db.run('DELETE FROM sessions WHERE user_id=?', [Number(params.id)]);
+    audit(user.id, 'seller.staff_reset', 'seller', seller.id, { user: Number(params.id) });
+    return { body: { ok: true, temp_password: temp } };
+  });
+  r('POST', '/seller/staff/:id/remove', { seller: 'staff:write' }, ({ seller, params, user }) => {
+    const m = db.get('SELECT m.role FROM seller_members m WHERE m.seller_id=? AND m.user_id=?', [seller.id, Number(params.id)]);
+    if (!m || m.role === 'owner') notFound();
+    tx(() => {
+      db.run('DELETE FROM seller_members WHERE seller_id=? AND user_id=?', [seller.id, Number(params.id)]);
+      db.run('DELETE FROM sessions WHERE user_id=?', [Number(params.id)]);
+      audit(user.id, 'seller.staff_remove', 'seller', seller.id, { user: Number(params.id) });
+    });
+    return { body: { ok: true } };
   });
 
   // --- admin
@@ -757,7 +829,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       const user = loadUser(token);
       let seller = null;
       if ((route.opts.auth || route.opts.admin || route.opts.seller) && !user) throw new HttpError(401, 'login_required');
-      if (route.opts.admin && user.role !== 'admin') forbidden();
+      // a session opens only its own cabinet; the client then sends the user to that cabinet's sign-in
+      if (route.opts.admin && (user.role !== 'admin' || user.portal !== 'admin')) throw new HttpError(401, 'login_required', null, { portal: 'admin' });
+      if (route.opts.seller && user.portal !== 'seller') throw new HttpError(401, 'login_required', null, { portal: 'seller' });
+      if (user && user.must_change_pw && method !== 'GET' && route.opts.seller) throw new HttpError(403, 'password_change_required');
       if (route.opts.seller) {
         seller = membership(user.id); // seller_id always comes from the session, never from the request
         if (!seller) forbidden();
@@ -776,8 +851,13 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   }
   return {
     handle: (req) => { const p = queue.then(() => dispatch(req)); queue = p.catch(() => {}); return p; },
-    internals: { changeSellerOrderStatus, sellerBalance, quote, sweepCompleted }
+    internals: { changeSellerOrderStatus, sellerBalance, quote, sweepCompleted,
+      sessionFor: async (email, portal) => createSession(db.get('SELECT id FROM users WHERE email=?', [email]).id, portal) }
   };
 }
 
-export function migrate(db) { db.exec(SCHEMA); }
+export function migrate(db) {
+  db.exec(SCHEMA);
+  // databases made before separate cabinets: add the new columns, ignore "duplicate column"
+  for (const sql of ["ALTER TABLE users ADD COLUMN must_change_pw INTEGER NOT NULL DEFAULT 0", "ALTER TABLE sessions ADD COLUMN portal TEXT NOT NULL DEFAULT 'buyer'"]) { try { db.exec(sql); } catch {} }
+}

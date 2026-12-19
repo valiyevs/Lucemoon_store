@@ -2,9 +2,11 @@
 // window.__DEMO_API__ is defined synchronously so app.js sees demo mode; calls wait until the database is ready.
 import { createApp, migrate } from './core/app.js';
 import { seed, seedOrders } from './core/seed.js';
+import { SEED_HASHES } from './core/seed-hashes.js';
 import { wrapSqlJs } from './db/sqljs.js';
 
-const KEY = 'em_demo_db_v1', TOKEN = 'em_demo_token';
+// the key changes when the passwords change, so a browser with older saved data starts fresh
+const KEY = 'em_demo_db_v2_' + [...JSON.stringify(SEED_HASHES)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), TOKEN = 'em_demo_token';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
 const b64 = { enc(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
   dec(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } };
@@ -21,7 +23,7 @@ const status = (t) => { const v = document.getElementById('view'); if (v && !app
 async function fresh() {
   raw = new SQL.Database(); const db = wrapSqlJs(raw); migrate(db);
   status('Nümunə mağazalar və məhsullar hazırlanır…');
-  await seed(db, { iterations: 1000 }); // light hashing for the demo only; real accounts use 120 000 PBKDF2 rounds
+  await seed(db, { hashes: SEED_HASHES }); // each sample account has its own password; only hashes ship with the site
   app = createApp({ db }); await seedOrders(app); token = null; store.del(TOKEN); save();
 }
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(KEY, b64.enc(raw.export())), 300); }

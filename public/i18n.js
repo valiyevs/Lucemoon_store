@@ -119,11 +119,12 @@ function walk(root) {
   if (root.nodeType === 3) return doText(root);
   if (root.nodeType !== 1 || skip(root)) return;
   doAttrs(root);
-  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const tw = document.createTreeWalker(root, 5 /* SHOW_ELEMENT | SHOW_TEXT */);
   let n; while ((n = tw.nextNode())) { if (n.nodeType === 3) doText(n); else doAttrs(n); }
 }
 let obs;
 function observe() {
+  if (typeof MutationObserver === 'undefined') return; // very old browsers and test DOMs
   obs = new MutationObserver((recs) => {
     for (const r of recs) {
       if (r.type === 'characterData') doText(r.target);

@@ -18,8 +18,9 @@ const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mü
   too_many_attempts: 'Çox sayda cəhd. 10 dəqiqə sonra yenidən yoxlayın', unauthorized: 'Davam etmək üçün daxil olun', forbidden: 'Bu əməliyyata icazəniz yoxdur', not_found: 'Tapılmadı',
   seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
   empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
-  already_member: 'Bu istifadəçi artıq komandadadır', csrf: 'Sorğu rədd edildi, səhifəni yeniləyin' };
-const FIELD = { name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
+  already_member: 'Bu istifadəçi artıq komandadadır', csrf: 'Sorğu rədd edildi, səhifəni yeniləyin', wrong_password: 'Cari parol səhvdir',
+  same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', seller_suspended: 'Mağaza dayandırılıb' };
+const FIELD = { current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
 const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const f = b.field.startsWith('attr_') ? 'Texniki göstərici “' + b.field.slice(5) + '”' : FIELD[b.field] || b.field; return `${f}: ${base.toLowerCase()}`; };
 
 async function api(method, path, body) {
@@ -43,6 +44,9 @@ function ask(title, fields, okLabel = 'Təsdiqlə') {
 
 /* ---------------------------------------------------------------- icons (one line family, 24px grid) */
 const ICONS = {
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   cube: '<path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="M3.5 7 12 11.5 20.5 7M12 11.5v10"/>',
   orbit: '<path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 4v5h-5"/>',
@@ -177,7 +181,7 @@ async function loadMe() { S.me = await api('GET', '/me').catch(() => ({ user: nu
 
 /* ---------------------------------------------------------------- router */
 let current = '/';
-function go(path, src) { current = path; if (!DEMO) { if (location.hash !== '#' + path) { location.hash = path; return; } } transition(() => route().then(() => window.scrollTo(0, 0)), src); }
+function go(path, src) { current = path; if (location.hash !== '#' + path) { location.hash = path; return; } transition(() => route().then(() => window.scrollTo(0, 0)), src); }
 window.lmGo = go;
 function transition(update, src) {
   if (!document.startViewTransition || RM.matches || S.v3d) return update(); // a live WebGL canvas can stall the page snapshot
@@ -185,7 +189,7 @@ function transition(update, src) {
   if (img) img.style.viewTransitionName = 'pimg'; S.vtShared = !!img;
   const vt = document.startViewTransition(update); vt.finished.finally(() => { if (img) img.style.viewTransitionName = ''; const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = ''; S.vtShared = false; });
 }
-window.addEventListener('hashchange', () => { if (!DEMO) { current = location.hash.slice(1) || '/'; transition(() => route()); } });
+window.addEventListener('hashchange', () => { current = location.hash.slice(1) || '/'; transition(() => route()); });
 document.addEventListener('click', (e) => {
   const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); add.classList.add('done'); setTimeout(() => add.classList.remove('done'), 900); return; }
   const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); if (a.closest('#facets.open')) S.keepSheet = true; go(a.dataset.go, a); }
@@ -204,7 +208,7 @@ async function route() {
     const m = current.match(re);
     if (m) {
       try { await fn(q, ...m.slice(1).map(decodeURIComponent)); }
-      catch (e) { view.innerHTML = `<div class="banner bad">${h(e.message)}</div>`; if (e.status === 401) go('/login?next=' + encodeURIComponent(current)); }
+      catch (e) { view.innerHTML = `<div class="banner bad">${h(e.message)}</div>`; if (e.status === 401) { await loadMe(); go(loginFor(e.body && e.body.portal) + '?next=' + encodeURIComponent(current)); } }
       clearTimeout(sk); if (S.vtShared) { const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = 'pimg'; }
       heroMotion(); galleryZoom();
       if (!document.startViewTransition || RM.matches) { view.classList.remove('reveal'); void view.offsetWidth; view.classList.add('reveal'); } return;
@@ -212,25 +216,28 @@ async function route() {
   }
   clearTimeout(sk); view.innerHTML = empty('search', 'Səhifə tapılmadı', 'Ünvanı yoxlayın və ya ana səhifəyə qayıdın.', '<a class="btn" href="#/" data-go="/">Ana səhifə</a>');
 }
-const cabinetPath = () => { const u = S.me && S.me.user; if (!u) return '/login'; if (u.role === 'admin') return '/admin'; if (S.me.seller) return '/seller'; return '/account'; };
+const portal = () => (S.me && S.me.user ? S.me.user.portal : null);
+const loginFor = (p) => (p === 'admin' ? '/admin/login' : p === 'seller' ? '/seller/login' : '/login');
+const HOME = { buyer: '/account', seller: '/seller', admin: '/admin' };
+const cabinetPath = () => HOME[portal()] || '/login';
 function renderNav() {
   const u = S.me && S.me.user; const n = cartCount();
-  const side = u && u.role === 'admin' ? ['/admin', 'shield', 'Admin paneli'] : u && S.me.seller ? ['/seller', 'store', 'Satıcı kabineti'] : ['/sell', 'store', 'Satıcı ol'];
+  const side = portal() === 'admin' ? ['/admin', 'shield', 'Admin paneli'] : portal() === 'seller' ? ['/seller', 'store', 'Satıcı kabineti'] : ['/sell', 'store', 'Satıcı ol'];
   $('#nav').innerHTML = [
     `<a class="slink" href="#${side[0]}" data-go="${side[0]}">${icon(side[1])}<span class="lbl">${side[2]}</span></a>`,
     `<a class="cartpill" href="#/cart" data-go="/cart" aria-label="Səbət, ${n} məhsul">${icon('cart')}<span class="lbl">Səbət</span>${n ? `<span class="badge">${n}</span>` : ''}</a>`,
-    u ? `<a class="me" href="#/account" data-go="/account" aria-label="Hesabım: ${h(u.name)}">${h((u.name || '?').trim()[0])}${S.me.unread ? `<span class="badge">${S.me.unread}</span>` : ''}</a><button id="logout" class="iconb" aria-label="Çıxış" title="Çıxış">${icon('logout')}</button>`
+    u ? `<a class="me" href="#${cabinetPath()}" data-go="${cabinetPath()}" aria-label="Hesabım: ${h(u.name)}">${h((u.name || '?').trim()[0])}${S.me.unread ? `<span class="badge">${S.me.unread}</span>` : ''}</a><button id="logout" class="iconb" aria-label="Çıxış" title="Çıxış">${icon('logout')}</button>`
       : `<a class="login" href="#/login" data-go="/login">${icon('user')}<span class="lbl">Daxil ol</span></a>`
   ].join('');
-  const lo = $('#logout'); if (lo) lo.onclick = async () => { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); };
+  const lo = $('#logout'); if (lo) lo.onclick = logout;
   renderTabbar();
 }
 function renderTabbar() {
   const n = cartCount(); const cab = cabinetPath(); const path = current.split('?')[0];
-  const u = S.me && S.me.user; const orders = u ? '/account' : '/track';
+  const u = S.me && S.me.user; const orders = portal() === 'buyer' ? '/account' : '/track';
   const items = [['/', 'home', 'Ana səhifə', path === '/'], ['/s', 'grid', 'Kataloq', /^\/(s|c|p|store)\b/.test(path)], ['/cart', 'cart', 'Səbət', /^\/(cart|checkout|pay)/.test(path)],
     [orders, 'box', 'Sifarişlər', /^\/(track|order)/.test(path) || (path === '/account')],
-    [cab === '/account' ? '/account' : cab, u && u.role === 'admin' ? 'shield' : u && S.me.seller ? 'store' : 'user', u ? (u.role === 'admin' ? 'Admin' : S.me.seller ? 'Mağazam' : 'Profil') : 'Profil', /^\/(seller|admin|login|register|sell)/.test(path)]];
+    [cab, portal() === 'admin' ? 'shield' : portal() === 'seller' ? 'store' : 'user', portal() === 'admin' ? 'Admin' : portal() === 'seller' ? 'Mağazam' : 'Profil', /^\/(seller|admin|login|register|sell|account\/)/.test(path)]];
   $('#tabbar').innerHTML = items.map(([p, i, l, on], k) => `<a href="#${p}" data-go="${p}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${k === 2 && n ? `<span class="badge">${n}</span>` : ''}${l}</a>`).join('');
   const fab = $('#cartfab'); if (!fab) return;
   const show = n > 0 && !/^\/(cart|checkout|pay|order|seller|admin|login|register|account|track|sell)/.test(path);
@@ -456,67 +463,124 @@ on('/track', async () => {
 });
 
 /* ---------------------------------------------------------------- account */
-const DEMO_USERS = [['alici@demo.az', 'Alıcı', 'Sifariş verir, statusu izləyir', 'user'], ['satici1@demo.az', 'Satıcı: Volt Elektrik', 'Məhsul, sifariş, maliyyə', 'store'], ['satici3@demo.az', 'Satıcı: Usta Alətlər', 'İkinci mağaza', 'store'],
-  ['satici5@demo.az', 'Təsdiq gözləyən satıcı', 'Admin təsdiqini gözləyir', 'clock'], ['admin@demo.az', 'Admin', 'Satıcılar, moderasiya, ödənişlər', 'shield']];
-async function quickLogin(email, next) { await api('POST', '/auth/login', { email, password: 'demo1234' }); await loadMe(); go(next || (email.startsWith('admin') ? '/admin' : email.startsWith('satici') ? '/seller' : '/')); }
-on('/login', async (q) => {
-  view.innerHTML = `<div class="cols"><div><div class="head"><div><span class="kicker">Lucemoon hesabı</span><h1>Daxil ol</h1></div></div>
-    <form id="lf" class="card"><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label><label>Parol<input name="password" type="password" required autocomplete="current-password"></label>
-    <button class="btn block">Daxil ol</button><p class="small muted" style="text-align:center">Hesabınız yoxdur? <a href="#/register" data-go="/register">Qeydiyyat</a></p><p id="le" class="small" style="color:var(--bad)" role="alert"></p></form></div>
-    <div><h3>Nümunə hesablarla bax</h3><p class="small muted">Parol hamısında: demo1234</p><div class="roles">${DEMO_USERS.map(([e, l, s, i]) => `<button data-ql="${e}"><span class="ico">${icon(i)}</span><span>${h(l)}<small>${h(s)}</small></span></button>`).join('')}</div></div></div>`;
-  view.querySelectorAll('[data-ql]').forEach((b) => (b.onclick = () => quickLogin(b.dataset.ql, q.next)));
-  $('#lf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/login', Object.fromEntries(new FormData(e.target))); await loadMe(); go(q.next || '/'); } catch (err) { $('#le').textContent = err.message; } };
-});
+// Three separate cabinets, each with its own address, its own sign-in and its own accounts.
+const PORTAL = {
+  buyer: { kicker: 'Alıcı kabineti', title: 'Alıcı girişi', icon: 'user', note: 'Sifarişləriniz, bildirişlər və hesab ayarları.', reg: ['/register', 'Hesabınız yoxdur?', 'Qeydiyyatdan keç'] },
+  seller: { kicker: 'Satıcı kabineti', title: 'Satıcı kabinetinə giriş', icon: 'store', note: 'Məhsullar, sifarişlər, maliyyə və komanda. Hər işçi öz hesabı ilə daxil olur.', reg: ['/sell', 'Mağazanız yoxdur?', 'Mağaza aç'] },
+  admin: { kicker: 'Platforma idarəetməsi', title: 'Admin paneli', icon: 'shield', note: 'Yalnız platforma administratorları üçün.', reg: null }
+};
+function authPage(p, q) {
+  const P = PORTAL[p];
+  if (portal() === p && !S.me.user.must_change_pw) return go(q.next || HOME[p]);
+  view.innerHTML = `<div class="authx ${p}"><div class="authcard">
+    <div class="ahead"><span class="aico">${icon(P.icon)}</span><span class="kicker">${P.kicker}</span><h1>${P.title}</h1><p class="muted small">${P.note}</p></div>
+    ${S.me && S.me.user ? `<p class="banner small"><span>Siz hazırda başqa kabinetə daxil olmusunuz:</span> <b>${h(S.me.user.email)}</b><br><span>Buradan daxil olsanız, o kabinetdən çıxacaqsınız.</span></p>` : ''}
+    <form id="lf"><label>E-poçt<input name="email" type="email" required autocomplete="username" inputmode="email"></label>
+    <label>Parol<span class="pwrap"><input name="password" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
+    <button class="btn block">Daxil ol</button><p id="le" class="small" style="color:var(--bad)" role="alert"></p></form>
+    ${P.reg ? `<p class="small muted" style="text-align:center;margin:14px 0 0">${P.reg[1]} <a href="#${P.reg[0]}" data-go="${P.reg[0]}">${P.reg[2]}</a></p>` : ''}</div>
+    ${p !== 'admin' ? `<nav class="aswitch" aria-label="Kabinetlər"><a href="#/login" data-go="/login" class="${p === 'buyer' ? 'on' : ''}">${icon('user')} Alıcı</a><a href="#/seller/login" data-go="/seller/login" class="${p === 'seller' ? 'on' : ''}">${icon('store')} Satıcı</a></nav>` : ''}</div>`;
+  pwEyes(view);
+  $('#lf').onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector('button.btn'); b.disabled = true;
+    try { const r = await api('POST', '/auth/login', { ...Object.fromEntries(new FormData(e.target)), portal: p }); await loadMe();
+      go(r.must_change_pw ? HOME[p] + '/security' : (q.next && !/login/.test(q.next) ? q.next : HOME[p])); }
+    catch (err) { $('#le').textContent = err.message; b.disabled = false; } };
+}
+function pwEyes(root) { root.querySelectorAll('.pwrap .eye').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Parolu gizlət' : 'Parolu göstər'); })); }
+on('/login', (q) => authPage('buyer', q));
+on('/seller/login', (q) => authPage('seller', q));
+on('/admin/login', (q) => authPage('admin', q));
+async function logout() { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); }
 on('/register', async () => {
-  view.innerHTML = `<div class="auth"><div class="head"><div><span class="kicker">Lucemoon hesabı</span><h1>Qeydiyyat</h1></div></div><form id="rf" class="card"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
-    <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label><label>Parol (ən az 8 simvol)<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-    <button class="btn block">Qeydiyyatdan keç</button><p id="re" class="small" style="color:var(--bad)" role="alert"></p></form></div>`;
-  $('#rf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/register', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/'); } catch (err) { $('#re').textContent = err.message; } };
+  view.innerHTML = `<div class="authx buyer"><div class="authcard"><div class="ahead"><span class="aico">${icon('user')}</span><span class="kicker">Alıcı kabineti</span><h1>Qeydiyyat</h1><p class="muted small">Satıcı kimi qeydiyyat üçün <a href="#/sell" data-go="/sell">Mağaza aç</a> səhifəsindən istifadə edin.</p></div>
+    <form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+    <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label><label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
+    <button class="btn block">Qeydiyyatdan keç</button><p id="re" class="small" style="color:var(--bad)" role="alert"></p></form>
+    <p class="small muted" style="text-align:center;margin:14px 0 0">Hesabınız var? <a href="#/login" data-go="/login">Daxil ol</a></p></div></div>`;
+  pwEyes(view);
+  $('#rf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/register', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/account'); toast('Hesab yaradıldı'); } catch (err) { $('#re').textContent = err.message; } };
 });
-on('/account', async () => {
-  if (!S.me.user) return go('/login?next=/account');
-  const [orders, notes] = await Promise.all([api('GET', '/account/orders'), api('GET', '/notifications')]);
-  await loadMe();
+
+/* ---------------------------------------------------------------- password form (all three cabinets) */
+function passwordPage(el, mustChange) {
+  el.innerHTML = `${mustChange ? '<div class="banner">Bu hesab müvəqqəti parolla açılıb. Davam etmək üçün öz parolunuzu təyin edin.</div>' : ''}
+    <div class="cols"><form id="pwf" class="card"><h3 class="mt0">Parolu dəyiş</h3>
+    <label>Cari parol<span class="pwrap"><input name="current_password" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
+    <label>Yeni parol (ən az 8 simvol)<span class="pwrap"><input name="new_password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
+    <label>Yeni parol təkrar<input name="repeat" type="password" minlength="8" required autocomplete="new-password"></label>
+    <button class="btn">Yadda saxla</button><p id="pwe" class="small" style="color:var(--bad)" role="alert"></p></form>
+    <div class="card"><h3 class="mt0">${icon('lock', 'ic')} Təhlükəsizlik</h3><ul class="ticks small">
+      <li>Hər kabinetin öz girişi var: alıcı, satıcı və admin hesabları bir-birinin kabinetinə daxil ola bilmir.</li>
+      <li>Parol dəyişəndə digər cihazlardakı girişlər bağlanır.</li>
+      <li>Bir neçə səhv cəhddən sonra giriş 10 dəqiqəlik bağlanır.</li>
+      <li>Güclü parol: ən az 12 simvol, hərf, rəqəm və işarə.</li></ul></div></div>`;
+  pwEyes(el);
+  $('#pwf').onsubmit = async (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    if (d.new_password !== d.repeat) { $('#pwe').textContent = 'Yeni parollar eyni deyil'; return; }
+    try { await api('POST', '/auth/password', { current_password: d.current_password, new_password: d.new_password }); await loadMe(); toast('Parol dəyişdirildi'); go(HOME[portal()] || '/'); }
+    catch (err) { $('#pwe').textContent = err.message; } };
+}
+
+/* ---------------------------------------------------------------- buyer cabinet */
+const BUYER_TABS = [['/account', 'Sifarişlərim', 'box'], ['/account/notifications', 'Bildirişlər', 'clock'], ['/account/security', 'Parol', 'lock']];
+function buyerShell(cur, title) {
+  if (portal() !== 'buyer') { go('/login?next=' + encodeURIComponent(cur)); return false; }
   const u = S.me.user;
-  view.innerHTML = `<div class="head"><div class="store">${ava(u.name, u.id)}<span><span class="kicker">Hesabım</span><h1 style="margin:0">${h(u.name)}</h1><span class="small muted">${h(u.email)}, ${h(u.phone || '')}</span></span></div>
-    <button class="btn ghost sm" id="lo2">${icon('logout')} Çıxış</button></div>
-    <div class="cols"><div><div class="sec mt0"><h2>Sifarişlərim</h2></div>${orders.length ? orders.map((o) => `<div class="card" style="margin-bottom:12px"><div class="top2" style="display:flex;justify-content:space-between"><a class="onum" href="#/order/${o.number}" data-go="/order/${o.number}">${h(o.number)}</a></div>${orderHtml(o)}</div>`).join('')
-      : empty('box', 'Hələ sifariş yoxdur', 'İlk sifarişinizdən sonra statusu burada görəcəksiniz.', '<a class="btn" href="#/s" data-go="/s">Kataloqa keç</a>')}</div>
-    <div><div class="sec mt0"><h2>Bildirişlər</h2></div>${notes.length ? `<div class="card list">${notes.slice(0, 10).map((n) => `<div><span>${h(n.text)}</span><span class="small muted">${date(n.created_at)}</span></div>`).join('')}</div>` : empty('clock', 'Bildiriş yoxdur', 'Sifarişin statusu dəyişəndə burada görünəcək.')}</div></div>`;
-  $('#lo2').onclick = async () => { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); };
+  return cabinet(BUYER_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Alıcı</em></span><span class="store">${ava(u.name, u.id)}<span><b>${h(u.name)}</b><span>${h(u.email)}</span></span></span></div>`,
+    h(u.email) + (u.phone ? ', ' + h(u.phone) : ''), title);
+}
+on('/account', async () => {
+  const el = buyerShell('/account', 'Sifarişlərim'); if (!el) return;
+  const orders = await api('GET', '/account/orders');
+  el.innerHTML = orders.length ? orders.map((o) => `<div class="card" style="margin-bottom:12px"><div class="top2" style="display:flex;justify-content:space-between"><a class="onum" href="#/order/${o.number}" data-go="/order/${o.number}">${h(o.number)}</a></div>${orderHtml(o)}</div>`).join('')
+    : empty('box', 'Hələ sifariş yoxdur', 'İlk sifarişinizdən sonra statusu burada görəcəksiniz.', '<a class="btn" href="#/s" data-go="/s">Kataloqa keç</a>');
 });
+on('/account/notifications', async () => {
+  const el = buyerShell('/account/notifications', 'Bildirişlər'); if (!el) return;
+  const notes = await api('GET', '/notifications'); await loadMe();
+  el.innerHTML = notes.length ? `<div class="card list">${notes.slice(0, 30).map((n) => `<div><span>${h(n.text)}</span><span class="small muted">${date(n.created_at)}</span></div>`).join('')}</div>` : empty('clock', 'Bildiriş yoxdur', 'Sifarişin statusu dəyişəndə burada görünəcək.');
+});
+on('/account/security', async () => { const el = buyerShell('/account/security', 'Parol və təhlükəsizlik'); if (!el) return; passwordPage(el, !!S.me.user.must_change_pw); });
+
 on('/sell', async () => {
-  if (S.me.seller) return go('/seller');
+  if (portal() === 'seller') return go('/seller');
   view.innerHTML = `<section class="sellhero${SCENES['sell-hero'] ? ' withphoto' : ''}">${scene('sell-hero', '100vw', true)}<div><span class="kicker">${icon('store', 'ic')} Satıcılar üçün</span><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p></div><div class="big">6–10%<small>yalnız satışdan komissiya</small></div></section>
    <div class="cols"><div class="stackv"><div class="perk">${ic('tag')}<span><b>Kateqoriyaya görə 6–10% komissiya</b>Yalnız satışdan tutulur</span></div>
     <div class="perk">${ic('wallet')}<span><b>Pul balansınıza keçir</b>Çatdırılmadan sonra gözləmə müddəti bitəndə</span></div>
-    <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Pulsuz çatdırılma həddini siz təyin edirsiniz</span></div></div>
-    ${S.me.user ? `<form id="sf" class="card"><h3>Müraciət</h3><label>Mağaza adı<input name="store_name" required></label><label>Hüquqi forma<select name="legal_type"><option value="company">Şirkət (MMC)</option><option value="entrepreneur">Fərdi sahibkar</option></select></label>
+    <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Pulsuz çatdırılma həddini siz təyin edirsiniz</span></div>
+    <div class="perk">${ic('lock')}<span><b>Ayrıca satıcı kabineti</b>Öz giriş ünvanı, öz parolu; hər işçiyə ayrıca hesab</span></div>
+    <p class="small muted">Artıq mağazanız var? <a href="#/seller/login" data-go="/seller/login">Satıcı kabinetinə daxil olun</a></p></div>
+    <form id="sf" class="card"><h3>Mağaza sahibinin hesabı</h3>
+      <label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+      <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label>
+      <label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
+      <h3>Mağaza</h3><label>Mağaza adı<input name="store_name" required></label><label>Hüquqi forma<select name="legal_type"><option value="company">Şirkət (MMC)</option><option value="entrepreneur">Fərdi sahibkar</option></select></label>
       <label>VÖEN<input name="voen" required inputmode="numeric" maxlength="10"></label><label>IBAN<input name="iban" required placeholder="AZ00XXXX…" autocapitalize="characters"></label><label>Hüquqi ünvan<input name="legal_address" required></label>
-      <label>Əlaqə telefonu<input name="contact_phone" value="+994" required type="tel" inputmode="tel"></label><p class="small muted">Sənəd yükləmə (VÖEN şəhadətnaməsi və s.) növbəti mərhələdədir.</p><button class="btn block">Müraciət göndər</button><p id="se" class="small" style="color:var(--bad)" role="alert"></p></form>`
-    : `<div class="card"><h3>Əvvəlcə hesab lazımdır</h3><p class="muted">Müraciət üçün hesab yaradın və ya daxil olun.</p><div class="actions"><a class="btn" href="#/register" data-go="/register">Qeydiyyat</a><a class="btn ghost" href="#/login?next=/sell" data-go="/login?next=/sell">Daxil ol</a></div></div>`}</div>`;
-  const f = $('#sf'); if (f) f.onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/seller/apply', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/seller'); } catch (err) { $('#se').textContent = err.message; } };
+      <label>Əlaqə telefonu<input name="contact_phone" value="+994" required type="tel" inputmode="tel"></label><p class="small muted">Bu hesab yalnız satıcı kabinetinə daxil olur; alıcı hesabından ayrıdır. Sənəd yükləmə növbəti mərhələdədir.</p><button class="btn block">Müraciət göndər</button><p id="se" class="small" style="color:var(--bad)" role="alert"></p></form></div>`;
+  pwEyes(view);
+  $('#sf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/register-seller', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/seller'); toast('Müraciət göndərildi'); } catch (err) { $('#se').textContent = err.message; } };
 });
 
 /* ---------------------------------------------------------------- cabinet shell (seller and admin) */
-const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users']];
-const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/audit', 'Audit', 'file']];
+const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users'], ['/seller/security', 'Parol', 'lock']];
+const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/audit', 'Audit', 'file'], ['/admin/security', 'Parol', 'lock']];
 function cabinet(list, cur, who, kicker, title, extra = '', action = '', foot = '') {
-  view.innerHTML = `<div class="cab"><nav class="side" aria-label="Kabinet menyusu">${who}<div class="snav">${list.map(([p, l, i]) => `<a href="#${p}" data-go="${p}" class="${cur === p ? 'on' : ''}" ${cur === p ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></a>`).join('')}</div>${foot}</nav>
+  view.innerHTML = `<div class="cab"><nav class="side" aria-label="Kabinet menyusu">${who}<div class="snav">${list.map(([p, l, i]) => `<a href="#${p}" data-go="${p}" class="${cur === p ? 'on' : ''}" ${cur === p ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></a>`).join('')}<button type="button" class="sout" data-logout>${icon('logout')}<span>Çıxış</span></button></div>${foot}</nav>
     <section class="cmain"><div class="head7"><div><h1>${h(title)}</h1><span class="muted">${kicker}</span></div>${action}</div>${extra}<div id="cv"></div></section></div>`;
+  view.querySelectorAll('[data-logout]').forEach((b) => (b.onclick = logout));
   return $('#cv');
 }
 const R_SELLER = { owner: 'Sahib', manager: 'Menecer', warehouse: 'Anbar', accountant: 'Mühasib' };
 function sellerShell(cur, title, action = '') {
-  if (!S.me.user) { go('/login?next=' + encodeURIComponent(cur)); return false; }
-  if (!S.me.seller) { go('/sell'); return false; }
+  if (portal() !== 'seller' || !S.me.seller) { go('/seller/login?next=' + encodeURIComponent(cur)); return false; }
+  if (S.me.user.must_change_pw && cur !== '/seller/security') { go('/seller/security'); return false; }
   const s = S.me.seller;
   const banner = s.status === 'pending' ? '<div class="banner">Müraciətiniz yoxlanılır. Təsdiqdən sonra məhsul əlavə edə bilərsiniz.</div>' : s.status === 'rejected' ? `<div class="banner bad">Müraciət rədd edilib: ${h(s.reject_reason)}</div>` : s.status === 'suspended' ? `<div class="banner bad">Mağaza dayandırılıb: ${h(s.reject_reason)}</div>` : '';
   return cabinet(SELLER_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Seller</em></span><span class="store">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span>${R_SELLER[s.member_role] || h(s.member_role)}</span></span></span></div>`, h(s.store_name) + ', ' + (R_SELLER[s.member_role] || h(s.member_role)).toLowerCase(), title, banner, action,
     s.rating ? `<div class="rcard"><span>Mağaza reytinqi</span><b>${(+s.rating).toFixed(1)} ${icon('star')}</b>${s.slug ? `<a href="#/store/${s.slug}" data-go="/store/${s.slug}">Vitrinə bax ${ic('arrow')}</a>` : ''}</div>` : '');
 }
 function adminShell(cur, title, action = '') {
-  if (!S.me.user || S.me.user.role !== 'admin') { go('/login?next=' + encodeURIComponent(cur)); return false; }
+  if (portal() !== 'admin') { go('/admin/login?next=' + encodeURIComponent(cur)); return false; }
   return cabinet(ADMIN_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Admin</em></span><span class="store"><span class="ava" style="background:var(--night2)">${icon('shield', 'ic')}</span><span><b>Platforma</b><span>İdarəetmə paneli</span></span></span></div>`, 'Platforma idarəetməsi', title, '', action);
 }
 const kpi = (label, value, i, cls = '') => `<div class="kpi ${cls}">${ic(i)}<span>${label}</span><b>${value}</b></div>`;
@@ -649,14 +713,22 @@ on('/seller/store', async () => {
 });
 on('/seller/staff', async () => {
   const el = sellerShell('/seller/staff', 'İşçilər'); if (!el) return;
-  const list = await api('GET', '/seller/staff');
-  el.innerHTML = `<div class="cols"><div class="card"><h3 class="mt0">Komanda</h3><div class="list">${list.map((u) => `<div><span class="store">${ava(u.name, u.id || 0)}<span>${h(u.name)}<br><span class="small muted">${h(u.email)}</span></span></span><span class="tag">${R_SELLER[u.role]}</span></div>`).join('')}</div></div>
-    <form id="sff" class="card"><h3 class="mt0">İşçi əlavə et</h3><p class="section-note" style="margin-top:0">İşçi əvvəlcə saytda qeydiyyatdan keçməlidir. Anbar işçisi maliyyəni görmür, mühasib məhsul dəyişə bilmir.</p>
-    <label>E-poçt<input name="email" type="email" required inputmode="email"></label><label>Rol<select name="role"><option value="manager">Menecer</option><option value="warehouse">Anbar</option><option value="accountant">Mühasib</option></select></label><button class="btn">Əlavə et</button><p id="sfe" class="small" style="color:var(--bad)" role="alert"></p></form></div>`;
-  $('#sff').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/seller/staff', Object.fromEntries(new FormData(e.target))); toast('Əlavə edildi'); route(); } catch (err) { $('#sfe').textContent = err.message; } };
+  const list = await api('GET', '/seller/staff'); const owner = S.me.seller.member_role === 'owner';
+  el.innerHTML = `<div id="tmp"></div><div class="cols"><div class="card"><h3 class="mt0">Komanda</h3><div class="list">${list.map((u) => `<div><span class="store">${ava(u.name, u.id || 0)}<span>${h(u.name)}<br><span class="small muted">${h(u.email)}</span></span></span>
+      <span class="row-actions"><span class="tag">${R_SELLER[u.role]}</span>${owner && u.role !== 'owner' ? `<button class="btn ghost sm" data-rst="${u.id}" title="Yeni müvəqqəti parol">${icon('key')}<span class="sr">Parolu sıfırla</span></button><button class="btn ghost sm" data-rmv="${u.id}">Sil</button>` : ''}</span></div>`).join('')}</div></div>
+    ${owner ? `<form id="sff" class="card"><h3 class="mt0">İşçi əlavə et</h3><p class="section-note" style="margin-top:0">Hər işçiyə ayrıca hesab və müvəqqəti parol yaradılır. İşçi ilk girişdə öz parolunu təyin edir. Anbar işçisi maliyyəni görmür, mühasib məhsul dəyişə bilmir.</p>
+    <label>Ad, soyad<input name="name" required></label><label>E-poçt<input name="email" type="email" required inputmode="email"></label><label>Rol<select name="role"><option value="manager">Menecer</option><option value="warehouse">Anbar</option><option value="accountant">Mühasib</option></select></label><button class="btn">Hesab yarat</button><p id="sfe" class="small" style="color:var(--bad)" role="alert"></p></form>`
+    : '<div class="card"><p class="muted">Komandanı yalnız mağaza sahibi idarə edir.</p></div>'}</div>`;
+  const showTemp = (email, pw) => { $('#tmp').innerHTML = `<div class="banner tempw"><b>${h(email)}</b> üçün müvəqqəti parol, yalnız indi göstərilir:<code data-notr>${h(pw)}</code><button class="btn ghost sm" id="cpy">Kopyala</button><span class="small">İşçiyə özünüz çatdırın; giriş ünvanı: Satıcı kabineti. İlk girişdə parolu dəyişməlidir.</span></div>`;
+    $('#cpy').onclick = async () => { try { await navigator.clipboard.writeText(pw); toast('Kopyalandı'); } catch { toast('Əl ilə kopyalayın'); } }; window.scrollTo(0, 0); };
+  const f = $('#sff'); if (f) f.onsubmit = async (e) => { e.preventDefault(); try { const r = await api('POST', '/seller/staff', Object.fromEntries(new FormData(e.target))); await route(); showTemp(r.email, r.temp_password); } catch (err) { $('#sfe').textContent = err.message; } };
+  el.querySelectorAll('[data-rst]').forEach((b) => (b.onclick = async () => { const u = list.find((x) => x.id === +b.dataset.rst); const r = await api('POST', `/seller/staff/${b.dataset.rst}/reset`); showTemp(u.email, r.temp_password); }));
+  el.querySelectorAll('[data-rmv]').forEach((b) => (b.onclick = async () => { await api('POST', `/seller/staff/${b.dataset.rmv}/remove`); toast('İşçi silindi, girişi bağlandı'); route(); }));
 });
+on('/seller/security', async () => { const el = sellerShell('/seller/security', 'Parol və təhlükəsizlik'); if (!el) return; passwordPage(el, !!S.me.user.must_change_pw); });
 
 /* ---------------------------------------------------------------- admin */
+on('/admin/security', async () => { const el = adminShell('/admin/security', 'Parol və təhlükəsizlik'); if (!el) return; passwordPage(el, false); });
 on('/admin', async () => {
   const el = adminShell('/admin', 'Hesabat'); if (!el) return;
   const d = await api('GET', '/admin/reports');
@@ -751,15 +823,14 @@ on('/admin/audit', async () => {
   if (DEMO) {
     const bar = $('#demoBar');
     bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow muted">Hər şey bu brauzerdə işləyir</span>
-      <select id="roleSel" aria-label="Demo rolu"><option value="">Rolu seç…</option>${DEMO_USERS.map(([e, l]) => `<option value="${e}">${h(l)}</option>`).join('')}</select>
+      <nav class="dcab" aria-label="Kabinetlər"><a href="#/login" data-go="/login" title="Alıcı kabineti">${icon('user')}<span>Alıcı</span></a><a href="#/seller/login" data-go="/seller/login" title="Satıcı kabineti">${icon('store')}<span>Satıcı</span></a><a href="#/admin/login" data-go="/admin/login" title="Admin paneli">${icon('shield')}<span>Admin</span></a></nav>
       <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button><button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button></div>`;
-    $('#roleSel').onchange = (e) => { const v = e.target.value; e.target.value = ''; if (v) quickLogin(v); };
     $('#trackBtn').onclick = () => go('/track');
     $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }
   installI18n();
   await loadMe();
   api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
-  current = DEMO ? '/' : (location.hash.slice(1) || '/');
+  current = location.hash.slice(1) || '/';
   route();
 })();
