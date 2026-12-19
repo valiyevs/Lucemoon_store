@@ -11,9 +11,10 @@ import { JOBS } from './jobs.js';
 
 export const has3d = (slug) => !!JOBS[slug];
 
-export function mount(host, slug, { reduceMotion = false } = {}) {
-  const job = JOBS[slug];
-  if (!job) throw new Error('no 3d model for ' + slug);
+// `what` is a product slug with a hand-tuned job, or a job object made by autoJob() for any other product
+export function mount(host, what, { reduceMotion = false } = {}) {
+  const job = typeof what === 'string' ? JOBS[what] : what;
+  if (!job) throw new Error('no 3d model for ' + what);
   const small = Math.min(host.clientWidth, host.clientHeight) < 520;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

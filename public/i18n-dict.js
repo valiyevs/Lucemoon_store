@@ -839,6 +839,7 @@ const T = {
   'Günəş panelləri, invertorlar, akkumulyatorlar və stabilizatorlar.': ['Солнечные панели, инверторы, аккумуляторы и стабилизаторы.', 'Solar panels, inverters, batteries and stabilisers.'],
   'Elektrik malları.': ['Электротовары.', 'Electrical goods.'],
   'Rol dəyişdi': ['Роль изменена', 'Role changed'],
+  'Məhsul yoxlamaya göndərildi, 360° baxışı avtomatik hazırlandı': ['Товар отправлен на проверку, обзор 360° создан автоматически', 'Product submitted for review; its 360° view was created automatically'],
   '{n} model': ['{0|модель|модели|моделей}', '{0|model|models}'],
   '{n} ₼-dan': ['от {0} ₼', 'from {0} ₼'],
   'Bax': ['Смотреть', 'View'],

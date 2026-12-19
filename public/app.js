@@ -5,6 +5,7 @@ import { productArt, categoryArt, TINT, BRAND } from './art.js';
 import { PHOTOS } from './photos.js';
 import { SCENES } from './scenes.js';
 import { installI18n } from './i18n.js';
+import { autoJob } from './3d/auto.js';
 const DEMO = !!window.__DEMO_API__;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
@@ -147,7 +148,9 @@ function galleryZoom() {
   t.addEventListener('pointerleave', () => t.classList.remove('zoom'));
 }
 /* 360° viewer: the product's own three.js model, loaded only when the buyer asks for it */
-const can3d = (p) => !p.image && PHOTOS.has(slugify(p.title)) && webgl();
+// 360°: the original sample products use their hand-tuned model; any other product gets one made from its specs
+const job3d = (p) => (!p.image && PHOTOS.has(slugify(p.title)) ? slugify(p.title) : autoJob(p));
+const can3d = (p) => !!job3d(p) && webgl();
 function webgl() { if (S.gl !== undefined) return S.gl; try { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); S.gl = !!gl; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { S.gl = false; } return S.gl; }
 function setup3d(p) {
   const g = $('.gallery'), bar = $('.gview', g); if (!g || !bar) return;
@@ -163,7 +166,7 @@ function setup3d(p) {
     const t = $('.thumb', g); t.after(stage);
     try {
       const mod = await import('./3d/viewer.js');
-      if (!stage) return; v = S.v3d = mod.mount(stage, slugify(p.title), { reduceMotion: RM.matches });
+      if (!stage) return; v = S.v3d = mod.mount(stage, job3d(p), { reduceMotion: RM.matches });
       stage.classList.remove('loading');
       if (RM.matches) { const sb = $('[data-a="spin"]', stage); sb.innerHTML = ic('play'); sb.setAttribute('aria-label', 'Fırlat'); }
       stage.addEventListener('pointerdown', () => stage.classList.add('touched'), { once: true });
@@ -672,7 +675,9 @@ on('/seller/products/:id', async (q, id) => {
     for (const [k, val] of fd.entries()) if (!k.startsWith('attr_')) body[k] = val;
     for (const a of c.attributes) body.attributes[a.key] = a.type === 'bool' ? fd.get('attr_' + a.key) === 'on' : fd.get('attr_' + a.key);
     if (image) body.image = image;
-    try { if (isNew) await api('POST', '/seller/products', body); else await api('PUT', '/seller/products/' + id, body); toast(isNew ? 'Məhsul yoxlamaya göndərildi' : 'Yadda saxlanıldı'); go('/seller/products'); }
+    try { if (isNew) await api('POST', '/seller/products', body); else await api('PUT', '/seller/products/' + id, body); const cs = (S.cats.find((c) => c.id === +body.category_id) || {}).slug;
+      const has360 = !!autoJob({ category_slug: cs, attrs: body.attributes || {}, title: body.title, brand_name: body.brand });
+      toast(isNew ? (has360 ? 'Məhsul yoxlamaya göndərildi, 360° baxışı avtomatik hazırlandı' : 'Məhsul yoxlamaya göndərildi') : 'Yadda saxlanıldı'); go('/seller/products'); }
     catch (err) { $('#pe').textContent = err.message; }
   };
 });
