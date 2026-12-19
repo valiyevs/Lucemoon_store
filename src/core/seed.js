@@ -189,7 +189,9 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
       attrs.forEach(([key, label, type, unit, vals, filt, req], j) => db.run('INSERT INTO attribute_definitions (category_id, key, label, type, unit, enum_values, filterable, required, sort) VALUES (?,?,?,?,?,?,?,?,?)',
         [cid, key, label, type, unit, vals ? JSON.stringify(vals) : null, filt, req, j]));
     });
-    db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug='gunes'), 600), ('category', (SELECT id FROM categories WHERE slug='kabel'), 800)");
+    // seller terms chosen 19 Dec 2026: rate per category, 10% for anything else
+    for (const [slug, bps] of [['gunes', 400], ['kabel', 500], ['avtomat', 600], ['aletler', 800], ['olcu', 900], ['rozetka', 1000], ['montaj', 1000], ['isiq', 1200]])
+      db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug=?), ?)", [slug, bps]);
     const users = [['admin@demo.az', 'Platforma admini', 'admin', '+994500000001'], ['alici@demo.az', 'Rəşad Məmmədov', 'buyer', '+994501234567'],
       ...SELLERS.map((s, i) => [`satici${i + 1}@demo.az`, s[0] + ' sahibi', 'seller', s[5]])];
     const ids = {};

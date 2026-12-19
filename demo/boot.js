@@ -9,7 +9,7 @@ import { SITE } from './site-config.js';
 const G = { googleVerify: googleVerifier(), googleClientId: SITE.googleClientId };
 
 // the key changes with the sample data version (v3: real descriptions) and when the passwords change, so a browser with older saved data starts fresh
-const KEY = 'em_demo_db_v3_' + [...JSON.stringify(SEED_HASHES)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), TOKEN = 'em_demo_token';
+const KEY = 'em_demo_db_v4_' + [...JSON.stringify(SEED_HASHES)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), TOKEN = 'em_demo_token';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
 const b64 = { enc(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
   dec(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } };

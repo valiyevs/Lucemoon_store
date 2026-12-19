@@ -37,9 +37,9 @@ test('multi-seller card checkout splits into sub-orders, payment, delivery and p
   assert.equal(subs.length, 2);
   assert.ok(subs.every((s) => s.status === 'pending_payment'));
   assert.equal(db.get('SELECT stock FROM products WHERE id=?', [p1.id]).stock, stock1 - 2);
-  // commission: avtomat uses the 10% default
+  // commission: avtomat 6%
   const s1 = subs.find((s) => s.seller_id === 1);
-  assert.equal(s1.commission_qepik, Math.round(p1.price_qepik * 2 * 0.10));
+  assert.equal(s1.commission_qepik, Math.round(p1.price_qepik * 2 * 0.06));
   // the webhook is signed and idempotent
   const pay = await call('POST', `/payments/${co.body.paymentId}/mock-pay`, { outcome: 'success' });
   assert.equal(pay.status, 200);
@@ -125,10 +125,10 @@ test('commission rules: seller override beats category beats default', async () 
   const admin = await login('admin@demo.az');
   const kabel = db.get("SELECT * FROM products WHERE seller_id=1 AND category_id=1 AND status='approved' LIMIT 1");
   let co = await call('POST', '/checkout', { items: [{ productId: kabel.id, qty: 1 }], buyer, paymentMethod: 'cod' });
-  assert.equal(db.get('SELECT commission_bps FROM order_items ORDER BY id DESC LIMIT 1').commission_bps, 800);
-  await call('PUT', '/admin/sellers/1', { commission_bps: 500 }, admin);
-  co = await call('POST', '/checkout', { items: [{ productId: kabel.id, qty: 1 }], buyer, paymentMethod: 'cod' });
   assert.equal(db.get('SELECT commission_bps FROM order_items ORDER BY id DESC LIMIT 1').commission_bps, 500);
+  await call('PUT', '/admin/sellers/1', { commission_bps: 300 }, admin);
+  co = await call('POST', '/checkout', { items: [{ productId: kabel.id, qty: 1 }], buyer, paymentMethod: 'cod' });
+  assert.equal(db.get('SELECT commission_bps FROM order_items ORDER BY id DESC LIMIT 1').commission_bps, 300);
 });
 
 test('cabinets are separate: each account signs in only to its own cabinet', async () => {

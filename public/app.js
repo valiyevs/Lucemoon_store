@@ -593,8 +593,8 @@ on('/account/security', async () => { const el = buyerShell('/account/security',
 
 on('/sell', async () => {
   if (portal() === 'seller') return go('/seller');
-  view.innerHTML = `<section class="sellhero${SCENES['sell-hero'] ? ' withphoto' : ''}">${scene('sell-hero', '100vw', true)}<div><span class="kicker">${icon('store', 'ic')} Satıcılar üçün</span><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p></div><div class="big">6–10%<small>yalnız satışdan komissiya</small></div></section>
-   <div class="cols"><div class="stackv"><div class="perk">${ic('tag')}<span><b>Kateqoriyaya görə 6–10% komissiya</b>Yalnız satışdan tutulur</span></div>
+  view.innerHTML = `<section class="sellhero${SCENES['sell-hero'] ? ' withphoto' : ''}">${scene('sell-hero', '100vw', true)}<div><span class="kicker">${icon('store', 'ic')} Satıcılar üçün</span><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p></div><div class="big">4–12%<small>yalnız satışdan komissiya</small></div></section>
+   <div class="cols"><div class="stackv"><div class="perk">${ic('tag')}<span><b>Kateqoriyaya görə 4–12% komissiya</b>Yalnız satışdan tutulur</span></div>
     <div class="perk">${ic('wallet')}<span><b>Pul balansınıza keçir</b>Çatdırılmadan sonra gözləmə müddəti bitəndə</span></div>
     <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Pulsuz çatdırılma həddini siz təyin edirsiniz</span></div>
     <div class="perk">${ic('lock')}<span><b>Ayrıca satıcı kabineti</b>Öz giriş ünvanı, öz parolu; hər işçiyə ayrıca hesab</span></div>
