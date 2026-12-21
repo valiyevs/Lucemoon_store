@@ -250,6 +250,9 @@ function renderNav() {
       : `<a class="login" href="/login" data-go="/login">${icon('user')}<span class="lbl">Daxil ol</span></a>`
   ].join('');
   const lo = $('#logout'); if (lo) lo.onclick = logout;
+  const fa = $('#facc'); // footer: signed in, show the account and sign-out instead of sign-in and sign-up
+  if (fa) { fa.innerHTML = '<h4>Hesab</h4>' + (u ? `<a href="${cabinetPath()}" data-go="${cabinetPath()}">Hesabım</a><a href="/" data-logout-foot>Çıxış</a>` : '<a href="/login" data-go="/login">Daxil ol</a><a href="/register" data-go="/register">Qeydiyyat</a>');
+    const fl = fa.querySelector('[data-logout-foot]'); if (fl) fl.onclick = (e) => { e.preventDefault(); e.stopPropagation(); logout(); }; }
   renderTabbar();
 }
 function renderTabbar() {
@@ -617,6 +620,8 @@ function cabinet(list, cur, who, kicker, title, extra = '', action = '', foot = 
   view.innerHTML = `<div class="cab"><nav class="side" aria-label="Kabinet menyusu">${who}<div class="snav">${list.map(([p, l, i]) => `<a href="${p}" data-go="${p}" class="${cur === p ? 'on' : ''}" ${cur === p ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></a>`).join('')}<button type="button" class="sout" data-logout>${icon('logout')}<span>Çıxış</span></button></div>${foot}</nav>
     <section class="cmain"><div class="head7"><div><h1>${h(title)}</h1><span class="muted">${kicker}</span></div>${action}</div>${extra}<div id="cv"></div></section></div>`;
   view.querySelectorAll('[data-logout]').forEach((b) => (b.onclick = logout));
+  const on = view.querySelector('.snav a.on'), nav = view.querySelector('.snav'); // phone: the menu is a row that scrolls sideways, so bring the open item into view
+  if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - on.offsetWidth) / 2);
   return $('#cv');
 }
 const R_SELLER = { owner: 'Sahib', manager: 'Menecer', warehouse: 'Anbar', accountant: 'Mühasib' };

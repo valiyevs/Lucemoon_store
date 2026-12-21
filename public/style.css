@@ -1345,3 +1345,5 @@ body.has-fab .wafab{bottom:calc(var(--tab) + 82px + env(safe-area-inset-bottom))
 .gsso .or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin-bottom:12px}
 .gsso .or::before,.gsso .or::after{content:"";flex:1;height:1px;background:var(--line)}
 .gsso #gbtn{display:flex;justify-content:center;min-height:44px}
+/* section headings: a long heading (Russian) pushes the link past the screen on phones; let the link drop below instead */
+.sec{flex-wrap:wrap;row-gap:4px}.sec>*{min-width:0}
