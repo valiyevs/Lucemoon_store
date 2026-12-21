@@ -501,9 +501,9 @@ th.num,td.num{text-align:right}
  table.stack td:first-child{display:block;text-align:left;padding-bottom:8px}
  table.stack td:first-child::before{display:none}
  tbody tr:hover td{background:transparent}}
-.ptile{display:flex;align-items:center;gap:12px}
-.ptile .thumb{width:52px;flex:none;border-radius:10px}
-.ptile .thumb svg.art{width:92%;height:92%}
+.pitem{display:flex;align-items:center;gap:12px}
+.pitem .thumb{width:52px;flex:none;border-radius:10px}
+.pitem .thumb svg.art{width:92%;height:92%}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.top,.tabbar,.buybar,#demoBar,.foot{display:none}}
