@@ -1044,6 +1044,8 @@ Object.assign(DICT, {
   "Hesabınız Google ilə açılıb. Parol təyin etsəniz, e-poçt və parolla da daxil ola bilərsiniz.": ["Аккаунт создан через Google. Если задать пароль, можно будет входить и по почте с паролем.", "Your account was opened with Google. If you set a password, you can also sign in with your e-mail and password."],
   "Düzəldib yenidən göndər": ["Исправить и отправить снова", "Correct it and send again"],
   "Müraciəti düzəlt": ["Исправить заявку", "Correct the application"],
+  "Serverlə əlaqə alınmadı, internetinizi yoxlayın": ["Нет связи с сервером, проверьте интернет", "Could not reach the server, check your connection"],
+  "Xəta baş verdi, bir az sonra yenidən cəhd edin": ["Произошла ошибка, попробуйте чуть позже", "Something went wrong, please try again shortly"],
   "Yenidən göndər": ["Отправить снова", "Send again"],
   "Faiz 0 ilə 50 arasında olmalıdır": ["Процент должен быть от 0 до 50", "The percentage must be between 0 and 50"],
   "Google ilə daxil olsanız, Google-dan yalnız adınızı və e-poçt ünvanınızı alırıq və onları hesabınızı tanımaq üçün istifadə edirik.": ["Если вы входите через Google, мы получаем от Google только ваше имя и адрес почты и используем их, чтобы узнать ваш аккаунт.", "If you sign in with Google, we receive only your name and e-mail address from Google and use them to recognise your account."],

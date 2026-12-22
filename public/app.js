@@ -25,13 +25,21 @@ const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mü
   empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
   already_member: 'Bu istifadəçi artıq komandadadır', csrf: 'Sorğu rədd edildi, səhifəni yeniləyin', wrong_password: 'Cari parol səhvdir',
   same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', cart_changed: 'Səbətdəki malların stoku dəyişib. Səbəti yoxlayın', payment_closed: 'Bu ödəniş artıq bağlanıb',
-  not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
+  not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', offline: 'Serverlə əlaqə alınmadı, internetinizi yoxlayın', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
 const FIELD = { current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
 const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const f = b.field.startsWith('attr_') ? 'Texniki göstərici “' + b.field.slice(5) + '”' : FIELD[b.field] || b.field; return `${f}: ${base.toLowerCase()}`; };
 
-async function api(method, path, body) {
+// A page can be left before its data arrives. An answer that belongs to a page the visitor has already left is
+// dropped (the promise never settles), so it can't be drawn over the page they are on now. keep: not tied to a page.
+async function api(method, path, body, keep = method !== 'GET') {
+  const nav = S.nav;
+  const [out, err] = await send(method, path, body).then((x) => [x], (e) => [null, e]);
+  if (!keep && nav !== S.nav) return new Promise(() => {});
+  if (err) throw err; return out;
+}
+async function send(method, path, body) {
   if (DEMO) { const r = await window.__DEMO_API__(method, path, body); if (r.status >= 400) throw Object.assign(new Error(errText(r.body)), { body: r.body, status: r.status }); return r.body; }
-  const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined, credentials: 'same-origin' }).catch(() => { throw Object.assign(new Error(ERR.offline), { body: { error: 'offline' }, status: 503 }); });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(errText(data)), { body: data, status: res.status });
   return data;
@@ -110,7 +118,7 @@ const ava = (name, id = 0) => `<span class="ava" style="background:${AVA[id % AV
 
 /* ---------------------------------------------------------------- state */
 const clampQty = (n) => Math.max(1, Math.min(999, Math.floor(n) || 1)); // the server takes at most 999 of one product
-const S = { me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
+const S = { nav: 0, me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
 const MOON = '<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span>';
 try { S.px = JSON.parse(localStorage.getItem('em_px') || '{}') || {}; S.cart = (JSON.parse(localStorage.getItem('em_cart') || '[]') || []).filter((i) => i && Number.isInteger(i.productId) && i.qty > 0).map((i) => ({ productId: i.productId, qty: clampQty(i.qty) })); S.lastOrder = JSON.parse(sessionStorage.getItem('em_orders') || '{}') || {}; S.pickup = JSON.parse(localStorage.getItem('em_pickup') || '[]'); } catch {}
 const saveCart = () => { try { localStorage.setItem('em_cart', JSON.stringify(S.cart)); localStorage.setItem('em_pickup', JSON.stringify(S.pickup)); } catch {} renderNav(); };
@@ -190,11 +198,13 @@ function setup3d(p) {
   const esc = (e) => { if (e.key === 'Escape' && g.classList.contains('full')) $('[data-a="full"]', g)?.click(); if (!g.isConnected) document.removeEventListener('keydown', esc); };
   document.addEventListener('keydown', esc);
 }
-async function loadMe() { S.me = await api('GET', '/me').catch(() => ({ user: null })); renderNav(); }
+async function loadMe() { S.me = await api('GET', '/me', null, true).catch(() => ({ user: null })); renderNav(); }
 
 /* ---------------------------------------------------------------- router */
 let current = '/';
-function go(path, src) { current = path; if (location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => route().then(() => window.scrollTo(0, 0)), src); }
+function go(path, src) { current = path; if (location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => soon(route().then(() => window.scrollTo(0, 0))), src); }
+// the old page stays frozen until a transition's update ends, so a slow answer doesn't hold it: the skeleton shows instead
+const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 200))]);
 window.lmGo = go;
 function transition(update, src) {
   if (!document.startViewTransition || RM.matches || S.v3d) return update(); // a live WebGL canvas can stall the page snapshot
@@ -202,7 +212,7 @@ function transition(update, src) {
   if (img) img.style.viewTransitionName = 'pimg'; S.vtShared = !!img;
   const vt = document.startViewTransition(update); vt.finished.finally(() => { if (img) img.style.viewTransitionName = ''; const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = ''; S.vtShared = false; });
 }
-window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => route()); });
+window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => soon(route())); });
 document.addEventListener('click', (e) => {
   const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); add.classList.add('done'); setTimeout(() => add.classList.remove('done'), 900); return; }
   const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); if (a.closest('#facets.open')) S.keepSheet = true; go(a.dataset.go, a); }
@@ -225,17 +235,22 @@ function setMeta(title, desc = DEF_DESC, path = current) {
 const PUBLIC_PATH = /^\/(?:$|(?:s|sell|about|delivery|returns|contact|offer|privacy)$|(?:c|p|store)\/)/;
 const robots = (ok) => { meta('robots').content = ok ? 'index,follow' : 'noindex'; };
 async function route() {
+  const nav = ++S.nav; clearTimeout(S.sk); S.cv = null;
   S.metaSet = false; robots(PUBLIC_PATH.test(current.split('?')[0]));
   const q = Object.fromEntries(new URLSearchParams(current.split('?')[1] || ''));
   if (S.v3d) { S.v3d.dispose(); S.v3d = null; } document.body.classList.remove('v3d-lock');
   renderTabbar(); renderCatbar();
   if (!current.startsWith('/s')) $('#q').value = '';
-  const sk = setTimeout(() => { view.innerHTML = SKELETON; }, 150); // only show the skeleton when loading is noticeable
+  // only show the skeleton when loading is noticeable, and only where nothing is drawn yet: a cabinet keeps its menu, a ready-made page keeps its text
+  const old = view.firstElementChild, ready = nav === 1 && !DEMO && view.querySelector('h1');
+  const sk = S.sk = setTimeout(() => { if (S.cv) { if (S.cv.isConnected && !S.cv.childNodes.length) S.cv.innerHTML = SKELETON; } else if (!ready && view.firstElementChild === old) view.innerHTML = SKELETON; }, 150);
   for (const [re, fn] of ROUTES) {
     const m = current.match(re);
     if (m) {
       try { await fn(q, ...m.slice(1).map(decodeURIComponent)); }
-      catch (e) { robots(false); view.innerHTML = `<div class="banner bad">${h(e.message)}</div>`; if (e.status === 401) { await loadMe(); go(loginFor(e.body && e.body.portal) + '?next=' + encodeURIComponent(current)); } }
+      catch (e) { if (nav !== S.nav) return; clearTimeout(sk); robots(false); if (!e.status) console.error(e);
+        view.innerHTML = `<div class="banner bad">${h(e.status ? e.message : ERR.server_error)}</div>`; if (e.status === 401) { await loadMe(); go(loginFor(e.body && e.body.portal) + '?next=' + encodeURIComponent(current)); } }
+      if (nav !== S.nav) return; // the page sent the visitor on to another one
       clearTimeout(sk); if (S.vtShared) { const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = 'pimg'; }
       if (!S.metaSet) { const t = (view.querySelector('h1') || {}).textContent; setMeta(current === '/' || !t ? 'Lucemoon: elektrik malları marketpleysi' : t.trim() + ' | Lucemoon'); }
       heroMotion(); galleryZoom(); pageview();
@@ -609,7 +624,7 @@ on('/account', async () => {
 });
 on('/account/notifications', async () => {
   const el = buyerShell('/account/notifications', 'Bildirişlər'); if (!el) return;
-  const notes = await api('GET', '/notifications'); await loadMe();
+  const notes = await api('GET', '/notifications'); loadMe();
   el.innerHTML = notes.length ? `<div class="card list">${notes.slice(0, 30).map((n) => `<div><span>${h(n.text)}</span><span class="small muted">${date(n.created_at)}</span></div>`).join('')}</div>` : empty('clock', 'Bildiriş yoxdur', 'Sifarişin statusu dəyişəndə burada görünəcək.');
 });
 on('/account/security', async () => { const el = buyerShell('/account/security', 'Parol və təhlükəsizlik'); if (!el) return; passwordPage(el, !!S.me.user.must_change_pw); });
@@ -643,7 +658,7 @@ function cabinet(list, cur, who, kicker, title, extra = '', action = '', foot = 
   view.querySelectorAll('[data-logout]').forEach((b) => (b.onclick = logout));
   const on = view.querySelector('.snav a.on'), nav = view.querySelector('.snav'); // phone: the menu is a row that scrolls sideways, so bring the open item into view
   if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - on.offsetWidth) / 2);
-  return $('#cv');
+  return S.cv = $('#cv');
 }
 const R_SELLER = { owner: 'Sahib', manager: 'Menecer', warehouse: 'Anbar', accountant: 'Mühasib' };
 // each role sees only the sections it may use (the server checks the same rules)
@@ -922,7 +937,7 @@ window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.
   }
   installI18n();
   await loadMe();
-  api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
+  api('GET', '/catalog/categories', null, true).then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
   if (location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1)); // old #/ links keep working
   current = location.pathname + location.search;
   const wa = waLink(), wf = $('#wafab'); if (wa && wf) { wf.href = wa; wf.hidden = false; }
