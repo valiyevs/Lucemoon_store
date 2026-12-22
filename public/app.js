@@ -873,7 +873,7 @@ async function documentsCard(el, status) {
     ${status === 'suspended' ? '' : `<form id="df"><div class="row2"><label>Sənədin növü<select name="kind">${Object.entries(DOC).map(([k, l]) => `<option value="${k}" ${k === (list.some((d) => d.kind === 'voen') ? 'registry' : 'voen') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Fayl (PDF, JPG və ya PNG, 3 MB-dək)<input type="file" name="file" required accept="application/pdf,image/jpeg,image/png"></label></div><button class="btn">Sənədi yüklə</button><p id="de" class="small" style="color:var(--bad)" role="alert"></p></form>`}`;
   const old = $('#docs'); box.id = 'docs'; if (old) old.replaceWith(box); else el.prepend(box);
-  const again = async () => { await loadMe(); await documentsCard(el, status); };
+  const again = async () => { await loadMe(); await documentsCard(el, status); if (status === 'pending' && !S.me.seller.needs_voen_document) document.querySelector('.banner a[data-go="/seller/store"]')?.remove(); };
   const f = $('#df', box); if (f) f.onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(f), file = fd.get('file'), b = $('button.btn', f); b.disabled = true; b.textContent = 'Yüklənir…';
     try { await api('POST', '/seller/documents', { kind: fd.get('kind'), name: file.name || 'sənəd', file: await docToDataUrl(file) }); toast('Sənəd yükləndi'); await again(); }
     catch (err) { $('#de', box).textContent = err.message; b.disabled = false; b.textContent = 'Sənədi yüklə'; } };
