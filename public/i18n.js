@@ -51,6 +51,8 @@ const RULES = [
     return d + (m[3] ? ', ' + m[3] : '') + (m[4] ? ', ' + m[4].slice(2).split(', ').map(core).join(', ') : ''); }],
   [/^(.+?)( \*|:)$/, (m) => { const t = core(m[1]); return t !== m[1] ? t + m[2] : undefined; }],
   [/^(.+) × (\d+)$/, (m) => core(m[1]) + ' × ' + m[2]],
+  // a form error: "Telefon: bu xana düzgün doldurulmayıb"
+  [/^(.+?): (\p{Ll}.+)$/u, (m) => { const az = m[2][0].toLocaleUpperCase('az') + m[2].slice(1), t = core(az); return t === az ? undefined : core(m[1]) + ': ' + t[0].toLowerCase() + t.slice(1); }],
   [/^(Yeni mağaza müraciəti|Mağaza sənəd yüklədi|Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
   [/^Sifariş (EM-[\w-]+)(?:: (.+))?$/, (m) => (lang === 'ru' ? 'Заказ ' : 'Order ') + m[1] + (m[2] ? ': ' + core(m[2]) : '')],
   [/^(Yeni sifariş|Yeni ödənilmiş sifariş) (EM-[\w-]+)( \(qapıda ödəniş\))?$/, (m) => core(m[1]) + ' ' + m[2] + (m[3] ? (lang === 'ru' ? ' (оплата при получении)' : ' (cash on delivery)') : '')],
