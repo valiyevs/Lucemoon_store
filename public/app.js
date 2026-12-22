@@ -26,7 +26,8 @@ const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mü
   same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', cart_changed: 'Səbətdəki malların stoku dəyişib. Səbəti yoxlayın', payment_closed: 'Bu ödəniş artıq bağlanıb',
   not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
 const FIELD = { current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
-const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const f = b.field.startsWith('attr_') ? 'Texniki göstərici “' + b.field.slice(5) + '”' : FIELD[b.field] || b.field; return `${f}: ${base.toLowerCase()}`; };
+const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const box = b.field.startsWith('attr_') ? document.querySelector(`[name="${CSS.escape(b.field)}"]`)?.closest('label') : null;
+  const f = b.field.startsWith('attr_') ? (box?.textContent && box.firstChild.data?.replace(/ \*$/, '').trim()) || 'Texniki göstərici' : FIELD[b.field] || b.field; return `${f}: ${base[0].toLocaleLowerCase('az')}${base.slice(1)}`; };
 
 async function api(method, path, body) {
   if (DEMO) { const r = await window.__DEMO_API__(method, path, body); if (r.status >= 400) throw Object.assign(new Error(errText(r.body)), { body: r.body, status: r.status }); return r.body; }
@@ -454,7 +455,7 @@ on('/checkout', async () => {
     <section class="card"><h3 class="mt0"><span class="stepn">1</span>Əlaqə məlumatı</h3><div class="row2"><label>Ad, soyad<input name="name" required value="${h(u.name || '')}" autocomplete="name"></label>
     <label>Telefon<input name="phone" required value="${h(u.phone || '+994')}" type="tel" inputmode="tel" autocomplete="tel"></label></div></section>
     <section class="card"><h3 class="mt0"><span class="stepn">2</span>Çatdırılma ünvanı</h3>${allPickup ? '<p class="section-note">Hamısını mağazadan özünüz götürürsünüz, ünvan lazım deyil.</p></section>' : `${pickups ? `<p class="section-note">${pickups} mağazadan özünüz götürəcəksiniz. Ünvan qalan mağazaların çatdırılması üçündür.</p>` : ''}
-    <label>Şəhər<select name="city">${['Bakı', 'Sumqayıt', 'Xırdalan', 'Gəncə', 'Mingəçevir', 'Lənkəran', 'Şəki', 'Şirvan', 'Digər'].map((c) => `<option>${c}</option>`).join('')}</select></label>
+    <label>Şəhər<select name="city">${['Bakı', 'Sumqayıt', 'Xırdalan', 'Gəncə', 'Mingəçevir', 'Lənkəran', 'Şəki', 'Şirvan', 'Digər'].map((c) => `<option value="${c}">${c}</option>`).join('')}</select></label>
     <label>Ünvan (rayon, küçə, ev, mənzil)<textarea name="address" required rows="2" autocomplete="street-address"></textarea></label></section>`}
     <section class="card"><h3 class="mt0"><span class="stepn">3</span>Ödəniş üsulu</h3><div class="seg"><label><input type="radio" name="pm" value="card" checked>${ic('card')}<span>Kartla onlayn<small>Bankın təhlükəsiz səhifəsində</small></span></label><label><input type="radio" name="pm" value="cod">${ic('cash')}<span>Qapıda nağd<small>Kuryerə ödəyirsiniz</small></span></label></div></section></div>
     <aside class="summary"><b>Sifariş xülasəsi</b>${d.groups.map((g) => `<div class="lines"><div class="lh"><b>${h(g.seller.store_name)}</b></div>${g.lines.map((l) => `<div><span class="lt">${h(l.title)} <span class="muted">× ${l.qty}</span></span><span>${azn(l.line_qepik)}</span></div>`).join('')}
@@ -736,7 +737,7 @@ on('/seller/products/:id', async (q, id) => {
   const drawAttrs = () => {
     const c = cats.find((x) => x.id === +$('#cat').value);
     $('#attrs').innerHTML = c.attributes.map((a) => { const cur = v.category_id === c.id ? v.attrs[a.key] : undefined; const lab = `${h(a.label)}${a.unit ? ', ' + h(a.unit) : ''}${a.required ? ' *' : ''}`;
-      if (a.type === 'enum') return `<label>${lab}<select name="attr_${a.key}" ${a.required ? 'required' : ''}><option value="">—</option>${a.enum_values.map((x) => `<option ${String(cur) === x ? 'selected' : ''}>${h(x)}</option>`).join('')}</select></label>`;
+      if (a.type === 'enum') return `<label>${lab}<select name="attr_${a.key}" ${a.required ? 'required' : ''}><option value="">—</option>${a.enum_values.map((x) => `<option value="${h(x)}" ${String(cur) === x ? 'selected' : ''}>${h(x)}</option>`).join('')}</select></label>`;
       if (a.type === 'bool') return `<label class="check"><input type="checkbox" name="attr_${a.key}" ${cur ? 'checked' : ''}> ${lab}</label>`;
       return `<label>${lab}<input name="attr_${a.key}" ${a.type === 'number' ? 'inputmode="decimal"' : ''} ${a.required ? 'required' : ''} value="${h(cur ?? '')}"></label>`; }).join('');
   };

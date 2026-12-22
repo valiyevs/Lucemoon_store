@@ -672,6 +672,8 @@ const T = {
   'Bu istifadəçi artıq komandadadır': ['Этот пользователь уже в команде', 'This user is already on the team'],
   'Sorğu rədd edildi, səhifəni yeniləyin': ['Запрос отклонён, обновите страницу', 'Request rejected, please reload the page'],
   'Xəta baş verdi': ['Произошла ошибка', 'Something went wrong'],
+  'Texniki göstərici': ['Характеристика', 'Spec'],
+  'Fayl': ['Файл', 'File'],
   'Texniki göstərici “': ['Характеристика «', 'Spec “'],
   '” rədd edildi:': ['» отклонён:', '” was rejected:'],
   '” təsdiqləndi və vitrində görünür': ['» одобрен и виден на витрине', '” was approved and is now live'],
