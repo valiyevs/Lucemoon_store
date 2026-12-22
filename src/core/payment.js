@@ -8,9 +8,9 @@ import { hmac, randomToken } from './crypto.js';
  */
 export class MockPaymentProvider {
   constructor(secret = 'mock-webhook-secret') { this.name = 'mock'; this.secret = secret; }
-  async createPayment({ paymentId }) {
-    const providerRef = 'mock_' + randomToken(8);
-    return { providerRef, redirectUrl: `/pay/${paymentId}` }; // our fake "hosted page"
+  async createPayment() {
+    const providerRef = 'mock_' + randomToken(16);
+    return { providerRef, redirectUrl: `/pay/${providerRef}` }; // our fake "hosted page"
   }
   async sign(rawBody) { return hmac(this.secret, rawBody); }
   async verifyWebhook(rawBody, signature) { return (await hmac(this.secret, rawBody)) === signature; }

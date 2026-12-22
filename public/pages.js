@@ -97,6 +97,7 @@ ${contacts()}
     body: () => `<p class="lead">Bu sənəd Lucemoon-un hansı məlumatları topladığını, nə üçün istifadə etdiyini və kimlə bölüşdüyünü izah edir.</p>
 <h2>Hansı məlumatları toplayırıq</h2>
 <p>Sifariş üçün: ad, telefon, şəhər və çatdırılma ünvanı. Hesab üçün: e-poçt və parol (parol açıq şəkildə saxlanmır).</p>
+${SITE.googleClientId ? '<p>Google ilə daxil olsanız, Google-dan yalnız adınızı və e-poçt ünvanınızı alırıq və onları hesabınızı tanımaq üçün istifadə edirik.</p>' : ''}
 <p>Satıcılardan: şirkətin adı, VÖEN, hüquqi ünvan, IBAN və əlaqə məlumatları.</p>
 <p>Kart məlumatları bankın səhifəsində daxil edilir və Lucemoon-da saxlanmır.</p>
 <h2>Nə üçün istifadə edirik</h2>

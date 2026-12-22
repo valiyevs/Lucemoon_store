@@ -26,7 +26,14 @@ Moving to the planned stack later: the schema maps one to one to Postgres tables
 - Rejecting or cancelling a paid sub-order refunds through the provider and returns stock.
 - Webhooks are verified by HMAC and processed once (`webhook_events`).
 
+- A card order that is not paid within 60 minutes (`settings.payment_minutes`) is cancelled and its stock returned. If the money arrives later, it is recorded and refunded.
+- A buyer can cancel until the seller accepts (unpaid, new or paid); after that only the platform can.
+- A store's free-delivery threshold of 0 means "no threshold".
+
 ## Security in this MVP
+
+- Payments are addressed by the provider's random reference, never by a running number.
+- The buyer's phone never goes into an address; the order page keeps it in the tab.
 
 - Passwords: PBKDF2-SHA256, 120 000 rounds. Login rate limit: 10 tries per 10 minutes.
 - Session in an HttpOnly, SameSite=Lax cookie; non-GET requests need a custom header (CSRF).

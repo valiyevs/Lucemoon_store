@@ -2,7 +2,7 @@
 export const TRANSITIONS = {
   pending_payment: ['paid', 'cancelled'],
   placed: ['accepted', 'rejected', 'cancelled'], // cash on delivery
-  paid: ['accepted', 'rejected'],
+  paid: ['accepted', 'rejected', 'cancelled'],
   accepted: ['packed', 'cancelled'],
   packed: ['shipped'],
   shipped: ['delivered'],
@@ -15,7 +15,10 @@ export const ACTOR = {
   packed: ['seller', 'admin'], shipped: ['seller', 'admin'], delivered: ['seller', 'admin'],
   completed: ['system', 'admin'], cancelled: ['buyer', 'admin', 'system']
 };
+// a buyer may cancel only until the seller accepts: that is when the sale is agreed (public offer, section 3)
+const BUYER_CANCEL = ['pending_payment', 'placed', 'paid'];
 export function canTransition(from, to, actor = 'system') {
+  if (to === 'cancelled' && actor === 'buyer' && !BUYER_CANCEL.includes(from)) return false;
   return (TRANSITIONS[from] || []).includes(to) && (ACTOR[to] || []).includes(actor);
 }
 export function assertTransition(from, to, actor) {

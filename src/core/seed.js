@@ -233,10 +233,10 @@ export async function seedOrders(app) {
   const buyer = await login('alici@demo.az');
   const buyerInfo = { name: 'Rəşad Məmmədov', phone: '+994501234567', city: 'Bakı', address: 'Nizami r., Füzuli küç. 20, mənzil 14' };
   const o1 = await call('POST', '/checkout', { items: [{ productId: 1, qty: 2 }, { productId: 10, qty: 4 }, { productId: 30, qty: 6 }], buyer: buyerInfo, paymentMethod: 'card' }, buyer);
-  await call('POST', `/payments/${o1.body.paymentId}/mock-pay`, { outcome: 'success' });
+  await call('POST', `/payments/${o1.body.paymentRef}/mock-pay`, { outcome: 'success' });
   const o2 = await call('POST', '/checkout', { items: [{ productId: 40, qty: 1 }], buyer: buyerInfo, paymentMethod: 'cod' }, buyer);
   const o3 = await call('POST', '/checkout', { items: [{ productId: 11, qty: 3 }, { productId: 61, qty: 2 }], buyer: { ...buyerInfo, name: 'Leyla Əliyeva', phone: '+994552001122' }, paymentMethod: 'card' }, null);
-  await call('POST', `/payments/${o3.body.paymentId}/mock-pay`, { outcome: 'success' });
+  await call('POST', `/payments/${o3.body.paymentRef}/mock-pay`, { outcome: 'success' });
   const s1 = await login('satici1@demo.az'); const s3 = await login('satici3@demo.az');
   const so = async (tok) => (await call('GET', '/seller/orders', null, tok)).body;
   for (const x of await so(s1)) {

@@ -85,7 +85,8 @@ export function tr(s) {
   if (lang === 'az' || s == null) return s;
   const str = String(s); const m = str.match(/^(\s*)([\s\S]*?)(\s*)$/);
   if (!m[2]) return str;
-  const inner = m[2].replace(/\s+/g, ' ');
+  // a thousands space (1 650.00) is part of the number, not a word break
+  const inner = m[2].replace(/(\d)\u00a0(?=\d{3}(?!\d))/g, '$1\u0001').replace(/\s+/g, ' ').replace(/\u0001/g, '\u00a0');
   const t = core(inner);
   return t === inner ? str : m[1] + t + m[3];
 }

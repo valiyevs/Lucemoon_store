@@ -87,8 +87,7 @@ export async function prerender(out, shell, site) {
       title: `${st.store_name}: elektrik malları mağazası | Lucemoon`,
       desc: cut(`${st.store_name} Lucemoon-da: ${st.product_count} məhsul. ${st.description || ''} ${st.return_policy || ''}`),
       data: [crumbsLd([['Ana səhifə', '/'], [st.store_name, '/store/' + s.slug]]),
-        { '@type': 'Store', '@id': site + '/store/' + s.slug + '#store', name: st.store_name, url: site + '/store/' + s.slug, description: st.description || undefined,
-          aggregateRating: st.rating ? { '@type': 'AggregateRating', ratingValue: st.rating, bestRating: 5, ratingCount: Math.max(5, st.product_count) } : undefined },
+        { '@type': 'Store', '@id': site + '/store/' + s.slug + '#store', name: st.store_name, url: site + '/store/' + s.slug, description: st.description || undefined }, // no aggregateRating until buyers can really review a store
         itemList(d.items)],
       body: `<nav><a href="/">Ana səhifə</a> / ${h(st.store_name)}</nav><h1>${h(st.store_name)}</h1><p>${h(st.description || '')}</p><p>${h(st.return_policy || '')}</p><ul>${d.items.map(card).join('')}</ul>`
     });
@@ -122,11 +121,18 @@ export async function prerender(out, shell, site) {
     body: `<nav><a href="/">Ana səhifə</a> / ${h(pg.title)}</nav><h1>${h(pg.title)}</h1>${pg.body()}`
   });
 
+  page('/sell', {
+    title: 'Mağazanı Lucemoon-da aç: 4–12% komissiya | Lucemoon',
+    desc: 'Elektrik malları satırsınız? Lucemoon-da mağaza açın: kateqoriyaya görə 4–12% komissiya yalnız satışdan, ayrıca satıcı kabineti, sifariş və ödəniş uçotu.',
+    data: [crumbsLd([['Ana səhifə', '/'], ['Mağaza aç', '/sell']])],
+    body: `<nav><a href="/">Ana səhifə</a> / Mağaza aç</nav><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p><ul><li>Kateqoriyaya görə 4–12% komissiya, yalnız satışdan tutulur</li><li>Ayrıca satıcı kabineti: məhsullar, sifarişlər, maliyyə, işçilər</li></ul>`
+  });
+
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) =>
     `  <url><loc>${h(site + p)}</loc><lastmod>${today}</lastmod><priority>${p === '/' ? '1.0' : p.startsWith('/p/') ? '0.8' : '0.6'}</priority></url>`).join('\n')}\n</urlset>\n`);
   writeFileSync(join(out, 'robots.txt'), ['User-agent: *', 'Allow: /',
-    ...['/cart', '/checkout', '/pay', '/login', '/register', '/account', '/orders', '/track', '/seller', '/admin', '/sell'].map((p) => 'Disallow: ' + p),
+    ...['/cart', '/checkout', '/pay', '/login', '/register', '/account', '/order/', '/track', '/seller', '/admin'].map((p) => 'Disallow: ' + p),
     '', 'Sitemap: ' + site + '/sitemap.xml', ''].join('\n'));
   return pages.length;
 }

@@ -8,7 +8,7 @@ Brand name Lucemoon (chosen by the owner). Sample data only. Design tokens and r
 
 ```bash
 npm start          # http://localhost:3000, creates ./data/marketplace.db with sample data
-npm test           # 9 tests: money, order statuses, ledger, tenant isolation, payouts
+npm test           # 26 tests: money, order statuses, ledger, tenant isolation, payouts, payments, staff roles, search
 npm run reset      # start again from fresh sample data
 ```
 
@@ -32,6 +32,8 @@ Only PBKDF2 hashes reach the site; an account whose variable is missing cannot s
 
 Passwords can then be changed in each cabinet (Parol). Store owners add staff in İşçilər: each gets its own account and a one-time password that must be changed at first sign-in.
 In the browser demo each visitor's data lives in their own browser, so a password changed there applies to that browser only; the Node server (`npm start`) keeps one shared database.
+
+With `NODE_ENV=production` the server refuses to start while only the test payment provider is installed (`LM_ALLOW_TEST_PAYMENTS=1` allows it for a closed test).
 
 ## Browser demo (no server)
 

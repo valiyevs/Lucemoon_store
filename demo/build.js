@@ -29,7 +29,7 @@ if (process.env.GOOGLE_CLIENT_ID) { // Vercel variable wins over site-config.js
   const f = join(out, 'site-config.js');
   writeFileSync(f, readFileSync(f, 'utf8').replace(/googleClientId: '[^']*'/, `googleClientId: ${JSON.stringify(process.env.GOOGLE_CLIENT_ID.trim())}`));
 }
-writeFileSync(join(out, 'app.html'), html); // shell for addresses with no ready page (cart, cabinets, search with filters)
+writeFileSync(join(out, 'app.html'), html.replace('</title>', '</title>\n<meta name="robots" content="noindex">')); // shell for addresses with no ready page (cart, cabinets, search with filters)
 { // ready pages for search engines and link previews, sitemap.xml, robots.txt
   const { prerender } = await import('./prerender.js');
   console.log('ready pages:', await prerender(out, html, process.env.SITE_URL || 'https://lucemoon.vercel.app'));

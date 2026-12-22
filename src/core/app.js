@@ -21,15 +21,15 @@ function str(body, k, { min = 1, max = 200, optional = false } = {}) {
 }
 function int(body, k, { min = 0, max = 1e12, optional = false } = {}) {
   const v = body[k];
-  if ((v === undefined || v === null || v === '') && optional) return null;
+  if (v === undefined || v === null || v === '') { if (optional) return null; bad('invalid', k); } // Number('') is 0: an empty field must not become a real zero
   const n = Number(v);
   if (!Number.isInteger(n) || n < min || n > max) bad('invalid', k);
   return n;
 }
-function money(body, k, { optional = false } = {}) {
+function money(body, k, { optional = false, zero = false } = {}) {
   const v = body[k];
   if ((v === undefined || v === null || v === '') && optional) return null;
-  try { const q = toQepik(v); if (q <= 0) bad('invalid', k); return q; } catch { bad('invalid', k); }
+  try { const q = toQepik(v); if (!Number.isFinite(q) || q < 0 || (q === 0 && !zero)) bad('invalid', k); return q; } catch { bad('invalid', k); }
 }
 function oneOf(body, k, list, { optional = false } = {}) {
   const v = body[k];
@@ -37,10 +37,12 @@ function oneOf(body, k, list, { optional = false } = {}) {
   if (!list.includes(v)) bad('invalid', k);
   return v;
 }
+// IBAN check digits (ISO 13616, mod 97): payouts go to this account, so a mistyped digit is caught at sign-up
+const ibanOk = (s) => /^AZ\d{2}[A-Z]{4}[A-Z0-9]{20}$/.test(s) && [...(s.slice(4) + s.slice(0, 4))].reduce((r, c) => Number(String(r) + parseInt(c, 36)) % 97, 0) === 1;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+994\d{9}$/;
 const normPhone = (p) => { const d = String(p || '').replace(/[^\d+]/g, ''); if (/^0\d{9}$/.test(d)) return '+994' + d.slice(1); if (/^994\d{9}$/.test(d)) return '+' + d; return d; };
-const slugify = (s) => String(s).toLowerCase().replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'store';
+const slugify = (s) => String(s).replace(/İ/g, 'i').toLowerCase().replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'store';
 
 const PERMS = {
   'products:write': ['owner', 'manager', 'warehouse'],
@@ -95,7 +97,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   }
   function loadUser(token) {
     if (!token) return null;
-    const u = db.get(`SELECT u.id, u.email, u.name, u.phone, u.role, u.must_change_pw, s.portal FROM sessions s JOIN users u ON u.id=s.user_id
+    const u = db.get(`SELECT u.id, u.email, u.name, u.phone, u.role, u.must_change_pw, (u.password_hash LIKE 'google$%') AS no_password, s.portal FROM sessions s JOIN users u ON u.id=s.user_id
                       WHERE s.token=? AND s.expires_at > ?`, [token, iso()]);
     return u || null;
   }
@@ -108,7 +110,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const store = str(body, 'store_name', { min: 2, max: 80 });
     const legal = oneOf(body, 'legal_type', ['company', 'entrepreneur']);
     const voen = str(body, 'voen'); if (!/^\d{10}$/.test(voen)) bad('invalid', 'voen');
-    const iban = str(body, 'iban').replace(/\s/g, '').toUpperCase(); if (!/^AZ\d{2}[A-Z]{4}[A-Z0-9]{20}$/.test(iban)) bad('invalid', 'iban');
+    const iban = str(body, 'iban').replace(/\s/g, '').toUpperCase(); if (!ibanOk(iban)) bad('invalid', 'iban');
     const addr = str(body, 'legal_address', { min: 5 });
     const phone = normPhone(body.contact_phone); if (!PHONE.test(phone)) bad('invalid', 'contact_phone');
     let slug = slugify(store); if (db.get('SELECT 1 FROM sellers WHERE slug=?', [slug])) slug += '-' + randomToken(2);
@@ -179,7 +181,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (subs.every((s) => s === 'pending_payment')) st = 'pending_payment';
     else if (subs.every((s) => ['cancelled', 'rejected'].includes(s))) st = 'cancelled';
     else if (subs.every((s) => ['delivered', 'completed', 'cancelled', 'rejected'].includes(s))) st = 'delivered';
-    else if (subs.some((s) => ['accepted', 'packed', 'shipped', 'delivered'].includes(s))) st = 'processing';
+    else if (subs.some((s) => ['accepted', 'packed', 'shipped', 'delivered', 'completed'].includes(s))) st = 'processing';
     else st = 'confirmed';
     db.run('UPDATE orders SET status=? WHERE id=?', [st, orderId]);
   }
@@ -211,6 +213,9 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
         db.run('UPDATE payments SET refunded_qepik=?, status=?, updated_at=? WHERE id=?', [refunded, refunded >= refund.pay.amount_qepik ? 'refunded' : 'partially_refunded', t, refund.pay.id]);
         ledger('refund', [{ account: 'buyer_clearing', amount: refund.amount, soId }, { account: 'platform_cash', amount: -refund.amount, soId }]);
       }
+      // nothing left to pay for: close the unpaid payment so its page can no longer be paid
+      if (to === 'cancelled' && so.status === 'pending_payment' && !db.get("SELECT 1 FROM seller_orders WHERE order_id=? AND status='pending_payment'", [so.order_id]))
+        db.run("UPDATE payments SET status='failed', updated_at=? WHERE order_id=? AND status='pending'", [t, so.order_id]);
       if (to === 'delivered') {
         const availableAt = iso(addDays(now(), settingInt('hold_days', 7)));
         if (so.payment_method === 'card') {
@@ -241,6 +246,27 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, created_at) VALUES (?,?,?,?,?)', [so.id, 'delivered', 'completed', 'system', iso()]);
     }
   }
+  // A buyer who opens the card page and leaves must not hold the stock for ever: after payment_minutes the order is cancelled.
+  // If the money still arrives later, the webhook records it and refunds it.
+  let lastSweep = -Infinity;
+  function sweepUnpaid() {
+    const ms = now().getTime(); if (ms - lastSweep < 60000) return; lastSweep = ms;
+    db.run('DELETE FROM sessions WHERE expires_at <= ?', [iso()]);
+    const cutoff = new Date(ms - settingInt('payment_minutes', 60) * 60000).toISOString();
+    const stale = db.all("SELECT id, order_id FROM seller_orders WHERE status='pending_payment' AND created_at <= ?", [cutoff]);
+    if (!stale.length) return;
+    tx(() => {
+      for (const so of stale) {
+        db.run("UPDATE seller_orders SET status='cancelled', updated_at=? WHERE id=?", [iso(), so.id]);
+        db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, note, created_at) VALUES (?,?,?,?,?,?)', [so.id, 'pending_payment', 'cancelled', 'system', 'payment_expired', iso()]);
+        restock(so.id);
+      }
+      for (const id of new Set(stale.map((s) => s.order_id))) {
+        db.run("UPDATE payments SET status='failed', updated_at=? WHERE order_id=? AND status='pending'", [iso(), id]);
+        refreshOrderStatus(id);
+      }
+    });
+  }
   function sellerBalance(sellerId) {
     const t = iso();
     const r = db.get(`SELECT
@@ -254,12 +280,14 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
 
   function quote(items, pickupSellerIds = []) {
     if (!Array.isArray(items) || !items.length) bad('empty_cart', 'items');
+    if (items.length > 200) bad('invalid', 'items');
+    const merged = new Map(); // the same product twice counts as one line, so stock is checked on the sum
+    for (const it of items) { const id = Number(it && it.productId); merged.set(id, (merged.get(id) || 0) + Number(it && it.qty)); }
     const groups = new Map(); const problems = [];
-    for (const it of items) {
-      const qty = Number(it.qty);
+    for (const [productId, qty] of merged) {
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) bad('invalid', 'qty');
-      const p = db.get(`${PRODUCT_SELECT} WHERE p.id=? AND p.status='approved' AND s.status='approved'`, [Number(it.productId)]);
-      if (!p) { problems.push({ productId: it.productId, problem: 'unavailable' }); continue; }
+      const p = db.get(`${PRODUCT_SELECT} WHERE p.id=? AND p.status='approved' AND s.status='approved'`, [productId || 0]);
+      if (!p) { problems.push({ productId, problem: 'unavailable' }); continue; }
       if (p.stock < qty) problems.push({ productId: p.id, problem: 'stock', stock: p.stock });
       const seller = db.get('SELECT id, store_name, slug, delivery_fee_qepik, free_delivery_from_qepik, pickup_address FROM sellers WHERE id=?', [p.seller_id]);
       if (!groups.has(seller.id)) groups.set(seller.id, { seller, lines: [], items_qepik: 0 });
@@ -271,7 +299,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     let total = 0;
     const out = [...groups.values()].map((g) => {
       const pickup = pickupSellerIds.map(Number).includes(g.seller.id) && !!g.seller.pickup_address;
-      const fee = pickup || g.items_qepik >= g.seller.free_delivery_from_qepik ? 0 : g.seller.delivery_fee_qepik;
+      const freeFrom = g.seller.free_delivery_from_qepik; // 0 = the store has no free-delivery threshold
+      const fee = pickup || (freeFrom > 0 && g.items_qepik >= freeFrom) ? 0 : g.seller.delivery_fee_qepik;
       total += g.items_qepik + fee;
       return { ...g, delivery_method: pickup ? 'pickup' : 'delivery', delivery_fee_qepik: fee, subtotal_qepik: g.items_qepik + fee };
     });
@@ -343,7 +372,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   });
   r('POST', '/auth/password', { auth: true }, async ({ body, user, token }) => {
     const u = db.get('SELECT password_hash FROM users WHERE id=?', [user.id]);
-    if (!(await verifyPassword(String(body.current_password || ''), u.password_hash))) bad('wrong_password', 'current_password');
+    // an account opened with Google has no password yet: its owner sets the first one here
+    if (!user.no_password && !(await verifyPassword(String(body.current_password || ''), u.password_hash))) bad('wrong_password', 'current_password');
     const pw = str(body, 'new_password', { min: 8, max: 128 });
     if (pw === String(body.current_password)) bad('same_password', 'new_password');
     db.run('UPDATE users SET password_hash=?, must_change_pw=0 WHERE id=?', [await hashPassword(pw), user.id]);
@@ -395,7 +425,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       ...Object.fromEntries(defs.map((d) => [d.key, (p, vals) => vals.includes(String(p.attrs[d.key]))]))
     };
     const active = Object.fromEntries(Object.keys(filters).map((k) => [k, list(k === 'brand' || k === 'seller_name' ? k : 'f_' + k)]).filter(([, v]) => v.length));
-    const min = query.min ? toQepik(query.min) : null, max = query.max ? toQepik(query.max) : null;
+    const lim = (v) => { try { return v ? toQepik(v) : null; } catch { return null; } }; // a price limit that is not a number is ignored
+    const min = lim(query.min), max = lim(query.max);
     const base = rows.filter((p) => (min == null || p.price_qepik >= min) && (max == null || p.price_qepik <= max) && (!query.instock || p.stock > 0));
     const passes = (p, except) => Object.entries(active).every(([k, vals]) => k === except || filters[k](p, vals));
     const facet = (key, label, valueOf, unit, type) => {
@@ -413,7 +444,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const prices = rows.map((p) => p.price_qepik);
     const store = query.seller ? db.get(`SELECT s.id, s.store_name, s.slug, s.rating, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
       (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
-    return { body: { category: cat && { ...cat, attributes: attributeDefs(cat.id) }, store: store || null, total: items.length, items: items.slice(0, 120).map(publicProduct), facets,
+    return { body: { category: cat && { ...cat, attributes: attributeDefs(cat.id) }, store: store || null, total: items.length, items: items.slice(0, Math.min(5000, Math.max(120, Number(query.limit) || 0))).map(publicProduct), facets,
       price_range: prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0] } };
   });
   r('GET', '/catalog/products/:id', ({ params }) => {
@@ -434,9 +465,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const b = body.buyer || {};
     const buyerName = str(b, 'name', { min: 2, max: 80 });
     const phone = normPhone(b.phone); if (!PHONE.test(phone)) bad('invalid', 'phone');
-    const city = str(b, 'city', { max: 60 }); const address = str(b, 'address', { min: 5, max: 200 });
     const method = oneOf(body, 'paymentMethod', ['card', 'cod']);
     const q = quote(body.items, body.pickupSellers || []);
+    const allPickup = q.groups.length > 0 && q.groups.every((g) => g.delivery_method === 'pickup'); // nothing to deliver: no address needed
+    const city = str(b, 'city', { max: 60, optional: allPickup }); const address = str(b, 'address', { min: 5, max: 200, optional: allPickup });
     if (q.problems.length) throw Object.assign(new HttpError(409, 'cart_changed'), { extra: q });
     const result = tx(() => {
       const t = iso();
@@ -463,13 +495,13 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
         [orderId, payment.name, q.total_qepik, 'pending', t, t]).lastInsertRowid);
       return { orderId, number, paymentId };
     });
-    let redirectUrl = null;
+    let redirectUrl = null, paymentRef = null;
     if (result.paymentId) {
       const pr = await payment.createPayment({ paymentId: result.paymentId, amountQ: q.total_qepik, description: 'Sifariş ' + result.number });
       db.run('UPDATE payments SET provider_ref=? WHERE id=?', [pr.providerRef, result.paymentId]);
-      redirectUrl = pr.redirectUrl;
+      redirectUrl = pr.redirectUrl; paymentRef = pr.providerRef;
     }
-    return { body: { number: result.number, phone, total_qepik: q.total_qepik, payment_method: method, redirectUrl, paymentId: result.paymentId } };
+    return { body: { number: result.number, phone, total_qepik: q.total_qepik, payment_method: method, redirectUrl, paymentRef } };
   });
   function orderDetail(o) {
     const subs = db.all(`SELECT so.*, s.store_name, s.slug AS seller_slug, s.contact_phone AS seller_phone, s.pickup_address FROM seller_orders so JOIN sellers s ON s.id=so.seller_id WHERE so.order_id=? ORDER BY so.id`, [o.id]);
@@ -478,7 +510,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       so.events = db.all('SELECT to_status, note, created_at FROM seller_order_events WHERE seller_order_id=? ORDER BY id', [so.id]);
       delete so.commission_qepik;
     }
-    const pay = db.get('SELECT id, status, amount_qepik, refunded_qepik FROM payments WHERE order_id=? ORDER BY id DESC', [o.id]);
+    const pay = db.get("SELECT status, amount_qepik, refunded_qepik, CASE WHEN status='pending' THEN provider_ref END AS ref FROM payments WHERE order_id=? ORDER BY id DESC", [o.id]);
     return { ...o, sub_orders: subs, payment: pay || null };
   }
   r('GET', '/orders/:number', ({ params, query, user }) => {
@@ -504,8 +536,9 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   }));
 
   // --- payments (mock hosted page + signed webhook)
-  r('GET', '/payments/:id', ({ params }) => {
-    const p = db.get('SELECT p.id, p.status, p.amount_qepik, o.number, o.buyer_phone FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=?', [Number(params.id)]);
+  // addressed by the provider's random reference, never by a running number: a payment leads to the buyer's order
+  r('GET', '/payments/:ref', ({ params }) => {
+    const p = db.get('SELECT p.status, p.amount_qepik, o.number FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.provider_ref=?', [params.ref]);
     if (!p) notFound();
     return { body: p };
   });
@@ -515,15 +548,22 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (db.get('SELECT 1 FROM webhook_events WHERE id=?', [evt.eventId])) return { duplicate: true }; // idempotent
     const p = db.get('SELECT * FROM payments WHERE provider_ref=?', [evt.providerRef]);
     if (!p) notFound();
-    const subs = db.all('SELECT id, status FROM seller_orders WHERE order_id=?', [p.order_id]);
+    const subs = db.all('SELECT id, status, items_qepik, delivery_fee_qepik FROM seller_orders WHERE order_id=?', [p.order_id]);
+    const paid = evt.status === 'succeeded' && evt.amount === p.amount_qepik && ['pending', 'failed'].includes(p.status);
+    // money that arrives for parts already cancelled (buyer changed their mind, payment time ran out) goes straight back
+    const back = paid ? subs.filter((s) => s.status !== 'pending_payment') : [];
+    const backQ = back.reduce((a, s) => a + s.items_qepik + s.delivery_fee_qepik, 0);
+    if (backQ) await payment.refund(p.provider_ref, backQ);
     tx(() => {
       db.run('INSERT INTO webhook_events (id, provider, received_at) VALUES (?,?,?)', [evt.eventId, payment.name, iso()]);
-      if (p.status !== 'pending') return;
-      if (evt.status === 'succeeded' && evt.amount === p.amount_qepik) {
-        db.run("UPDATE payments SET status='succeeded', updated_at=? WHERE id=?", [iso(), p.id]);
+      if (p.status !== 'pending' && !paid) return;
+      if (paid) {
+        db.run('UPDATE payments SET status=?, refunded_qepik=?, updated_at=? WHERE id=?', [!backQ ? 'succeeded' : backQ >= p.amount_qepik ? 'refunded' : 'partially_refunded', backQ, iso(), p.id]);
         ledger('payment', [{ account: 'platform_cash', amount: p.amount_qepik }, { account: 'buyer_clearing', amount: -p.amount_qepik }]);
+        if (backQ) { ledger('refund', [{ account: 'buyer_clearing', amount: backQ }, { account: 'platform_cash', amount: -backQ }]); audit(null, 'payment.late_refund', 'payment', p.id, { amount: backQ }); }
         const number = db.get('SELECT number FROM orders WHERE id=?', [p.order_id]).number;
         for (const s of subs) {
+          if (s.status !== 'pending_payment') continue;
           assertTransition(s.status, 'paid', 'system');
           db.run("UPDATE seller_orders SET status='paid', updated_at=? WHERE id=?", [iso(), s.id]);
           db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, created_at) VALUES (?,?,?,?,?)', [s.id, s.status, 'paid', 'system', iso()]);
@@ -533,6 +573,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       } else {
         db.run("UPDATE payments SET status='failed', updated_at=? WHERE id=?", [iso(), p.id]);
         for (const s of subs) {
+          if (s.status !== 'pending_payment') continue;
           db.run("UPDATE seller_orders SET status='cancelled', updated_at=? WHERE id=?", [iso(), s.id]);
           db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, note, created_at) VALUES (?,?,?,?,?,?)', [s.id, s.status, 'cancelled', 'system', 'payment_failed', iso()]);
           restock(s.id);
@@ -544,10 +585,11 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   }
   r('POST', '/payments/webhook/mock', async ({ raw, headers }) => ({ body: await handleWebhook(raw, headers['x-signature']) }));
   // Only for the mock provider: simulates the buyer paying on the provider's hosted page.
-  r('POST', '/payments/:id/mock-pay', async ({ params, body }) => {
+  r('POST', '/payments/:ref/mock-pay', async ({ params, body }) => {
     if (payment.name !== 'mock') notFound();
-    const p = db.get('SELECT * FROM payments WHERE id=?', [Number(params.id)]);
+    const p = db.get('SELECT * FROM payments WHERE provider_ref=?', [params.ref]);
     if (!p) notFound();
+    if (p.status !== 'pending') throw new HttpError(409, 'payment_closed');
     const raw = JSON.stringify({ eventId: 'evt_' + randomToken(8), providerRef: p.provider_ref, status: body.outcome === 'fail' ? 'failed' : 'succeeded', amount: p.amount_qepik });
     await handleWebhook(raw, await payment.sign(raw));
     const o = db.get('SELECT number, buyer_phone FROM orders WHERE id=?', [p.order_id]);
@@ -568,6 +610,17 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     });
     return { status: 201, body: { id, status: 'pending', portal: 'seller' } };
   });
+  // a rejected store corrects its details and applies again (its e-mail is taken, so it could not register anew)
+  r('PUT', '/seller/apply', { seller: 'staff:write' }, ({ seller, body, user }) => {
+    if (seller.status !== 'rejected') throw new HttpError(409, 'not_rejected');
+    const f = storeFields(body);
+    db.run("UPDATE sellers SET store_name=?, legal_type=?, voen=?, iban=?, legal_address=?, contact_phone=?, status='pending', reject_reason=NULL WHERE id=?",
+      [f.store, f.legal, f.voen, f.iban, f.addr, f.phone, seller.id]);
+    audit(user.id, 'seller.reapply', 'seller', seller.id);
+    return { body: { ok: true, status: 'pending' } };
+  });
+  // VÖEN and IBAN only for the roles that see money
+  const storeFor = (seller) => { const s = db.get('SELECT * FROM sellers WHERE id=?', [seller.id]); if (!PERMS['finance:read'].includes(seller.member_role)) { delete s.iban; delete s.voen; } return s; };
   r('GET', '/seller/dashboard', { seller: 'orders:read' }, ({ seller }) => {
     sweepCompleted();
     const byStatus = Object.fromEntries(db.all('SELECT status, COUNT(*) AS n FROM seller_orders WHERE seller_id=? GROUP BY status', [seller.id]).map((x) => [x.status, x.n]));
@@ -578,7 +631,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const views = db.get('SELECT COALESCE(SUM(views),0) AS v FROM products WHERE seller_id=?', [seller.id]).v;
     const lowStock = db.all("SELECT id, title, stock FROM products WHERE seller_id=? AND status IN ('approved','pending') AND stock<=5 ORDER BY stock LIMIT 10", [seller.id]);
     const products = Object.fromEntries(db.all('SELECT status, COUNT(*) AS n FROM products WHERE seller_id=? GROUP BY status', [seller.id]).map((x) => [x.status, x.n]));
-    const s = db.get('SELECT * FROM sellers WHERE id=?', [seller.id]);
+    const s = storeFor(seller);
     return { body: { seller: s, byStatus, revenue_30d: rev.revenue, orders_30d: rev.orders, aov: rev.orders ? Math.round(rev.revenue / rev.orders) : 0, views, conversion: views ? rev.orders / views : 0,
       top, lowStock, products, balance: PERMS['finance:read'].includes(seller.member_role) ? sellerBalance(seller.id) : null } };
   });
@@ -598,10 +651,11 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!brand) brand = { id: Number(db.run('INSERT INTO brands (name) VALUES (?)', [brandName]).lastInsertRowid) };
     const price = money(body, 'price'); const compare = money(body, 'compare_at', { optional: true });
     if (compare !== null && compare <= price) bad('invalid', 'compare_at');
+    const ean = str(body, 'ean', { optional: true, max: 14 }); if (ean && !/^\d{8,14}$/.test(ean)) bad('invalid', 'ean');
     let image = body.image ? String(body.image) : null;
     if (image && (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 400000)) bad('invalid', 'image');
     return { category_id: category.id, brand_id: brand.id, title: str(body, 'title', { min: 3, max: 160 }), description: str(body, 'description', { optional: true, max: 4000 }),
-      sku: str(body, 'sku', { max: 60 }), part_number: str(body, 'part_number', { optional: true, max: 60 }), ean: str(body, 'ean', { optional: true, max: 14 }),
+      sku: str(body, 'sku', { max: 60 }), part_number: str(body, 'part_number', { optional: true, max: 60 }), ean,
       price_qepik: price, compare_at_qepik: compare, stock: int(body, 'stock', { max: 1000000 }), warranty_months: int(body, 'warranty_months', { max: 120 }),
       country: str(body, 'country', { max: 60 }), image };
   }
@@ -609,7 +663,6 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (seller.status !== 'approved') throw new HttpError(403, 'seller_not_approved');
     const id = tx(() => {
       const d = readProductBody(body); const t = iso();
-      if (d.ean && !/^\d{8,14}$/.test(d.ean)) bad('invalid', 'ean');
       if (db.get('SELECT 1 FROM products WHERE seller_id=? AND sku=?', [seller.id, d.sku])) bad('sku_taken', 'sku');
       const status = seller.trusted ? 'approved' : 'pending';
       const id = Number(db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, image, status, created_at, updated_at)
@@ -640,6 +693,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!p) notFound();
     const price = money(body, 'price', { optional: true }); const stock = int(body, 'stock', { optional: true, max: 1000000 });
     const status = body.status === 'archived' ? 'archived' : body.status === 'restore' ? 'pending' : null;
+    // a new price at or above the old "was" price ends the discount
+    if (price != null && p.compare_at_qepik != null && price >= p.compare_at_qepik) db.run('UPDATE products SET compare_at_qepik=NULL WHERE id=?', [p.id]);
     db.run('UPDATE products SET price_qepik=COALESCE(?,price_qepik), stock=COALESCE(?,stock), status=COALESCE(?,status), updated_at=? WHERE id=?', [price, stock, status, iso(), p.id]);
     audit(user.id, 'product.quick_edit', 'product', p.id, { price: price != null ? [p.price_qepik, price] : undefined, stock: stock != null ? [p.stock, stock] : undefined, status: status || undefined });
     return { body: { ok: true } };
@@ -662,7 +717,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       WHERE so.seller_id=? AND so.status<>'pending_payment' ${query.status ? 'AND so.status=?' : ''} ORDER BY so.id DESC`, query.status ? [seller.id, query.status] : [seller.id]);
     for (const so of rows) {
       so.items = db.all('SELECT title, sku, unit_price_qepik, qty, commission_qepik FROM order_items WHERE seller_order_id=?', [so.id]);
-      so.next = ['accepted', 'rejected', 'packed', 'shipped', 'delivered'].filter((to) => canTransition(so.status, to, 'seller'));
+      so.next = ['accepted', 'rejected', 'packed', 'shipped', 'delivered'].filter((to) => PERMS['orders:write'].includes(seller.member_role) && canTransition(so.status, to, 'seller'));
     }
     return { body: rows };
   });
@@ -681,9 +736,9 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { body: { balance: sellerBalance(seller.id), entries, commission_total: commission, hold_days: settingInt('hold_days', 7),
       payouts: db.all('SELECT * FROM payouts WHERE seller_id=? ORDER BY id DESC', [seller.id]), commission_bps: resolveCommissionBps(db, seller.id, null) } };
   });
-  r('GET', '/seller/store', { seller: 'orders:read' }, ({ seller }) => ({ body: db.get('SELECT * FROM sellers WHERE id=?', [seller.id]) }));
+  r('GET', '/seller/store', { seller: 'orders:read' }, ({ seller }) => ({ body: storeFor(seller) }));
   r('PUT', '/seller/store', { seller: 'store:write' }, ({ seller, body, user }) => {
-    const fee = money(body, 'delivery_fee', { optional: true }) ?? 0; const free = money(body, 'free_delivery_from', { optional: true }) ?? 0;
+    const fee = money(body, 'delivery_fee', { optional: true, zero: true }) ?? 0; const free = money(body, 'free_delivery_from', { optional: true, zero: true }) ?? 0;
     db.run('UPDATE sellers SET description=?, return_policy=?, pickup_address=?, delivery_fee_qepik=?, free_delivery_from_qepik=? WHERE id=?',
       [str(body, 'description', { optional: true, max: 2000 }), str(body, 'return_policy', { optional: true, max: 2000 }), str(body, 'pickup_address', { optional: true, max: 200 }), fee, free, seller.id]);
     audit(user.id, 'seller.update_store', 'seller', seller.id, { fee, free });
@@ -814,7 +869,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await changeSellerOrderStatus(Number(params.id), String(body.to), 'admin', { userId: user.id, reason: body.reason || null, tracking: body.tracking || null });
     return { body: { ok: true } };
   });
-  r('POST', '/admin/release-holds', { admin: true }, ({ user }) => { // demo helper: makes pending seller funds available now
+  r('POST', '/admin/release-holds', { admin: true }, ({ user }) => { // test helper, only while payments are not real: makes pending seller funds available now
+    if (!demo && payment.name !== 'mock') notFound();
     db.run("UPDATE ledger_entries SET available_at=? WHERE account='seller_payable' AND available_at > ?", [iso(), iso()]);
     audit(user.id, 'ledger.release_holds', 'ledger', null);
     return { body: { ok: true } };
@@ -857,8 +913,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   async function dispatch({ method, path, query = {}, body = {}, token = null, raw = '', headers = {} }) {
     const route = routes.find((x) => x.method === method && x.re.test(path));
     if (!route) return { status: 404, body: { error: 'not_found' } };
-    const m = path.match(route.re); const params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+    const m = path.match(route.re); let params;
+    try { params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])); } catch { return { status: 404, body: { error: 'not_found' } }; }
     try {
+      sweepUnpaid();
       const user = loadUser(token);
       let seller = null;
       if ((route.opts.auth || route.opts.admin || route.opts.seller) && !user) throw new HttpError(401, 'login_required');
@@ -870,7 +928,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
         seller = membership(user.id); // seller_id always comes from the session, never from the request
         if (!seller) forbidden();
         if (!PERMS[route.opts.seller].includes(seller.member_role)) forbidden();
-        if (seller.status === 'suspended' && method !== 'GET') throw new HttpError(403, 'seller_suspended');
+        // a suspended store still has to finish the orders it already has
+        if (seller.status === 'suspended' && method !== 'GET' && route.opts.seller !== 'orders:write') throw new HttpError(403, 'seller_suspended');
       }
       const res = await route.fn({ params, query, body: body || {}, user, seller, token, raw, headers });
       return { status: res.status || 200, body: res.body, setToken: res.setToken };
