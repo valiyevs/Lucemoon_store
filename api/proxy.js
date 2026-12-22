@@ -6,6 +6,7 @@ const BACK = ['content-type', 'cache-control', 'x-content-type-options'];
 export default {
   async fetch(request) {
     const url = new URL(request.url); const path = url.searchParams.get('lmpath') ?? url.pathname.replace(/^\/api\/?/, ''); url.searchParams.delete('lmpath');
+    if (path.split('/').some((x) => x === '..' || x === '.')) return Response.json({ error: 'not_found' }, { status: 404 });
     const headers = new Headers({ 'x-lm-gate': request.headers.get('x-vercel-oidc-token') || '', 'x-lm-ip': request.headers.get('x-real-ip') || '', 'x-region': 'eu-central-1' });
     for (const k of PASS) { const v = request.headers.get(k); if (v) headers.set(k, v); }
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
