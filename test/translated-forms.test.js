@@ -20,3 +20,12 @@ test('form errors are translated whole, in both languages', async () => {
       assert.doesNotMatch(tr(t), /[əğışç]|xana|faylı/, `${l}: ${tr(t)}`);
   }
 });
+
+test('table labels shown on a phone have a translation', async () => {
+  const { setLang, tr } = await import('../public/i18n.js');
+  for (const l of ['ru', 'en']) {
+    try { setLang(l); } catch { /* no page */ }
+    const same = [...new Set([...app.matchAll(/data-l="([^"$]+)"/g)].map((m) => m[1]))].filter((t) => /[əğışçöü]/i.test(tr(t)) && tr(t) === t);
+    assert.deepEqual(same, [], l);
+  }
+});

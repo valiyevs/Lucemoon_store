@@ -1,5 +1,5 @@
 /* Lucemoon i18n: Azerbaijani is the source language; Russian and English are applied to the rendered page.
-   Every text node and the placeholder / aria-label / title / alt attributes pass through tr(), which tries, in order:
+   Every text node and the placeholder / aria-label / title / alt / data-l attributes pass through tr(), which tries, in order:
    1. an exact entry in DICT, 2. the same string with its numbers replaced by {n} (values use {0}, {1}…, with
    plural forms {0|товар|товара|товаров} or {0|product|products}), 3. pattern RULES (dates, "X sahibi", "Səbətə at: X"…),
    4. PHRASES for catalogue data (product names, descriptions, addresses), 5. comma-separated parts one by one.
@@ -95,7 +95,7 @@ export function tr(s) {
 }
 
 /* ---------- DOM layer ---------- */
-const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-l']; // data-l: a table cell's label on a phone
 const origText = new WeakMap(), wroteText = new WeakMap();
 const origAttr = new WeakMap(), wroteAttr = new WeakMap();
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE']);
