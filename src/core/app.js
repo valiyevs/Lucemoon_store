@@ -1,9 +1,9 @@
-import { randomToken, randomPassword, hashPassword, verifyPassword } from './crypto.js';
+import { randomToken, randomPassword, hashPassword, verifyPassword, sha256 } from './crypto.js';
 import { assertTransition, canTransition } from './status.js';
 import { commissionFor, resolveCommissionBps } from './commission.js';
 import { MockPaymentProvider } from './payment.js';
 import { tokens, matches } from './search.js';
-import { toQepik } from './money.js';
+import { toQepik, formatAzn } from './money.js';
 import { SCHEMA } from './schema.js';
 
 /* ------------------------------------------------------------------ helpers */
@@ -49,6 +49,7 @@ const PERMS = {
   'orders:write': ['owner', 'manager', 'warehouse'],
   'orders:read': ['owner', 'manager', 'warehouse', 'accountant'],
   'finance:read': ['owner', 'manager', 'accountant'],
+  'docs': ['owner', 'manager'],
   'store:write': ['owner', 'manager'],
   'staff:write': ['owner']
 };
@@ -63,7 +64,11 @@ async function each(list, fn) { const out = []; for (const x of list) out.push(a
 // googleClientId is the OAuth client the token must be issued for. Without both, Google sign-in is off.
 // state: memory shared by the apps of one process (the hosted server makes one app per request, each with its own connection).
 // imageUrls: lists carry an address for a seller's photo instead of the photo itself (the browser demo has no address to give).
-export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false, googleVerify = null, googleClientId = '', state = {}, imageUrls = false }) {
+// mail: { site, send, preview } turns on password reset by e-mail and letters about orders. site: address used in links.
+//   send({ to, subject, text }): hands a letter to a mail service. Without it letters are only written down ('kept').
+//   preview: the admin may read the letters (test address only: a reset letter opens the account it is about).
+// files: { put(key, bytes, type), get(key), del(key) } is private storage; it turns on the stores' papers.
+export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false, googleVerify = null, googleClientId = '', state = {}, imageUrls = false, mail = null, files = null }) {
   const iso = (d = now()) => d.toISOString();
   const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
   const setting = async (k, def) => { const r = await db.get('SELECT value FROM settings WHERE key=?', [k]); return r ? r.value : def; };
@@ -80,6 +85,37 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   }
   async function notify({ userId = null, sellerId = null, text }) {
     await db.run('INSERT INTO notifications (user_id, seller_id, text, created_at) VALUES (?,?,?,?)', [userId, sellerId, text, iso()]);
+  }
+  const notifyAdmins = async (text) => { for (const a of await db.all("SELECT id FROM users WHERE role='admin' ORDER BY id")) await notify({ userId: a.id, text }); };
+
+  /* ---------------- letters */
+  const SAMPLE = /@demo\.az$/i; // sample accounts have no mailbox
+  async function letter(to, kind, subject, lines, path) {
+    if (!mail || !to) return;
+    const body = [...lines, ...(path ? ['', mail.site + path] : []), '', 'Lucemoon'].join('\n');
+    const go = !!mail.send && !SAMPLE.test(to); if (go) state.mailWaiting = true;
+    await db.run('INSERT INTO emails (to_addr, kind, subject, body, status, next_at, created_at) VALUES (?,?,?,?,?,?,?)', [to, kind, subject, body, go ? 'queued' : 'kept', iso(), iso()]);
+  }
+  // the team members who work with orders; the letter carries no buyer details, those stay in the cabinet
+  async function newOrderLetter(sellerId, number, items, delivery, total) {
+    if (!mail) return;
+    const to = await db.all(`SELECT u.email FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=? AND m.role IN (${PERMS['orders:write'].map(() => '?').join(',')}) ORDER BY u.id`, [sellerId, ...PERMS['orders:write']]);
+    for (const { email } of to) await letter(email, 'order_new', `Yeni sifariş ${number}`, ['Salam!', '', `Mağazanıza yeni sifariş gəldi: ${number}`, ...items.map((i) => `• ${i.title} × ${i.qty}`), `Məbləğ: ${formatAzn(total)}`, `Çatdırılma: ${delivery === 'pickup' ? 'alıcı özü götürəcək' : 'ünvana'}`, '', 'Qəbul etmək üçün satıcı kabinetini açın:'], '/seller/orders');
+  }
+  const ownerEmail = async (sellerId) => (await db.get("SELECT u.email FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=? AND m.role='owner'", [sellerId]))?.email;
+  // Sends what is waiting. Each letter is claimed before sending, so two servers never send it twice; after a failure it is
+  // tried again later, five times in all.
+  async function sendLetters() {
+    if (!mail?.send) return 0;
+    state.mailWaiting = false; let sent = 0;
+    for (const m of await db.all("SELECT * FROM emails WHERE status='queued' AND next_at <= ? ORDER BY id LIMIT 20", [iso()])) {
+      const later = new Date(now().getTime() + 60000 * 2 ** (m.attempts + 2)).toISOString();
+      if (!(await db.run("UPDATE emails SET attempts=attempts+1, next_at=? WHERE id=? AND status='queued' AND attempts=?", [later, m.id, m.attempts])).changes) continue;
+      try { await mail.send({ to: m.to_addr, subject: m.subject, text: m.body }); }
+      catch (e) { console.error('mail', m.id, e.message); if (m.attempts >= 4) await db.run("UPDATE emails SET status='failed', body='' WHERE id=?", [m.id]); continue; }
+      await db.run("UPDATE emails SET status='sent', body='', sent_at=? WHERE id=?", [iso(), m.id]); sent++;
+    }
+    return sent;
   }
   async function ledger(txnKind, entries) {
     const sum = entries.reduce((s, e) => s + e.amount, 0);
@@ -127,6 +163,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       [f.store, f.slug, f.legal, f.voen, f.iban, f.addr, f.phone, 'pending', iso()])).lastInsertRowid);
     await db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [id, userId, 'owner']);
     await audit(userId, 'seller.apply', 'seller', id);
+    await notifyAdmins(`Yeni mağaza müraciəti: ${f.store}`);
     return id;
   }
   async function newAccountFields(body) {
@@ -245,7 +282,11 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       await refreshOrderStatus(so.order_id);
       await audit(userId, 'seller_order.' + to, 'seller_order', soId, { from: so.status, reason, tracking });
       const msg = { accepted: 'qəbul edildi', rejected: 'satıcı tərəfindən imtina edildi', packed: 'qablaşdırıldı', shipped: 'göndərildi', delivered: 'çatdırıldı', cancelled: 'ləğv edildi' }[to];
-      if (msg && so.buyer_user_id) await notify({ userId: so.buyer_user_id, text: `Sifariş ${so.number}: ${msg}` });
+      if (msg && so.buyer_user_id) {
+        await notify({ userId: so.buyer_user_id, text: `Sifariş ${so.number}: ${msg}` });
+        const b = mail && to !== 'packed' && actor !== 'buyer' ? await db.get('SELECT email FROM users WHERE id=?', [so.buyer_user_id]) : null;
+        if (b) await letter(b.email, 'order_status', `Sifariş ${so.number}: ${msg}`, ['Salam!', '', `${so.number} nömrəli sifarişiniz ${msg}.`, ...(to === 'rejected' && reason ? [`Səbəb: ${reason}`] : []), ...(to === 'shipped' && tracking ? [`İzləmə: ${tracking}`] : []), ...(refund ? [`Kartınıza qaytarılacaq məbləğ: ${formatAzn(refund.amount)}`] : []), '', 'Sifarişlərinizə baxmaq üçün:'], '/account');
+      }
       if (to === 'cancelled' && actor !== 'seller') await notify({ sellerId: so.seller_id, text: `Sifariş ${so.number} ləğv edildi` });
     }, 'order:' + ref.order_id);
   }
@@ -262,6 +303,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const ms = now().getTime(); if (ms - (state.lastSweep ?? -Infinity) < 60000) return; state.lastSweep = ms;
     await db.run('DELETE FROM sessions WHERE expires_at <= ?', [iso()]);
     await db.run('DELETE FROM login_attempts WHERE since <= ?', [new Date(ms - 600000).toISOString()]);
+    await db.run('DELETE FROM password_resets WHERE expires_at <= ?', [new Date(ms - 3600000).toISOString()]);
+    // an expired reset letter is of no use, so its text goes (it may never have been sent)
+    if (mail) await db.run("UPDATE emails SET body='', status=CASE WHEN status='queued' THEN 'failed' ELSE status END WHERE kind='password_reset' AND body<>'' AND created_at <= ?", [new Date(ms - 3600000).toISOString()]);
+    if (mail?.send) state.mailWaiting = true; // letters that failed earlier get their next try
     const cutoff = new Date(ms - await settingInt('payment_minutes', 60) * 60000).toISOString();
     const stale = await db.all("SELECT DISTINCT order_id FROM seller_orders WHERE status='pending_payment' AND created_at <= ?", [cutoff]);
     for (const { order_id: id } of stale) {
@@ -391,16 +436,57 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (pw === String(body.current_password)) bad('same_password', 'new_password');
     await db.run('UPDATE users SET password_hash=?, must_change_pw=0 WHERE id=?', [await hashPassword(pw), user.id]);
     await db.run('DELETE FROM sessions WHERE user_id=? AND token<>?', [user.id, token]); // sign out other devices
+    await db.run('DELETE FROM password_resets WHERE user_id=?', [user.id]);
     await audit(user.id, 'auth.password_changed', 'user', user.id);
+    await changedLetter(user.email);
+    return { body: { ok: true } };
+  });
+  const changedLetter = (to) => letter(to, 'password_changed', 'Parolunuz dəyişdirildi', ['Salam!', '', 'Lucemoon hesabınızın parolu indicə dəyişdirildi.', 'Bunu siz etməmisinizsə, giriş səhifəsində “Parolu unutmusunuz?” düyməsi ilə yeni parol təyin edin.']);
+  // Forgotten password: a one-time link to the account's own e-mail, valid for an hour. The answer is the same whether or not
+  // the account exists. The admin cabinet has no such link.
+  r('POST', '/auth/forgot', async ({ body }) => {
+    if (!mail) notFound();
+    const email = str(body, 'email', { max: 120 }).toLowerCase(); if (!EMAIL.test(email)) bad('invalid', 'email');
+    const portal = oneOf(body, 'portal', ['buyer', 'seller']);
+    const u = await db.get('SELECT * FROM users WHERE email=?', [email]);
+    if (u && await portalAllows(u, portal)) await tx(async () => {
+      if ((await db.get('SELECT COUNT(*) AS n FROM password_resets WHERE user_id=? AND created_at > ?', [u.id, new Date(now().getTime() - 3600000).toISOString()])).n >= 3) return; // a mailbox is not flooded
+      const code = randomToken(32);
+      await db.run('INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?,?,?,?)', [await sha256(code), u.id, new Date(now().getTime() + 3600000).toISOString(), iso()]);
+      await audit(u.id, 'auth.reset_requested', 'user', u.id, { portal });
+      // the code is after #, a part of the address that browsers never send to a server
+      await letter(u.email, 'password_reset', 'Parolun bərpası', ['Salam!', '', 'Lucemoon hesabınız üçün yeni parol təyin etmək istəyirsinizsə, bu keçidi açın. Keçid 1 saat işləyir və yalnız bir dəfə istifadə olunur.', 'Bunu siz istəməmisinizsə, heç nə etməyin, parolunuz dəyişməyəcək.'], `/reset#${portal}.${code}`);
+    }, 'user:' + u.id);
+    return { body: { ok: true } };
+  });
+  r('POST', '/auth/reset', async ({ body }) => {
+    if (!mail) notFound();
+    const pw = str(body, 'new_password', { min: 8, max: 128 }); const code = String(body.token || '');
+    const row = /^[0-9a-f]{64}$/.test(code) && await db.get('SELECT user_id FROM password_resets WHERE token_hash=? AND expires_at > ?', [await sha256(code), iso()]);
+    if (!row) throw new HttpError(410, 'reset_expired');
+    const hash = await hashPassword(pw);
+    await tx(async () => {
+      if (!(await db.run('DELETE FROM password_resets WHERE token_hash=?', [await sha256(code)])).changes) throw new HttpError(410, 'reset_expired'); // used a moment ago
+      const u = await db.get('SELECT id, email FROM users WHERE id=?', [row.user_id]);
+      await db.run('UPDATE users SET password_hash=?, must_change_pw=0 WHERE id=?', [hash, u.id]);
+      await db.run('DELETE FROM password_resets WHERE user_id=?', [u.id]);
+      await db.run('DELETE FROM sessions WHERE user_id=?', [u.id]); // whoever was signed in is signed out
+      for (const p of PORTALS) await db.run('DELETE FROM login_attempts WHERE key=?', [p + ':' + u.email]);
+      await audit(u.id, 'auth.password_reset', 'user', u.id);
+      await changedLetter(u.email);
+    }, 'user:' + row.user_id);
     return { body: { ok: true } };
   });
   r('POST', '/auth/logout', async ({ token }) => { if (token) await db.run('DELETE FROM sessions WHERE token=?', [token]); return { body: { ok: true }, setToken: '' }; });
   r('GET', '/me', async ({ user }) => {
-    if (!user) return { body: { user: null } };
+    const features = { reset: !!mail, documents: !!files, letters: !!mail };
+    if (!user) return { body: { user: null, features } };
     const m = user.portal === 'seller' ? await membership(user.id) : null;
-    const unread = m ? (await db.get('SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND seller_id=?', [m.id])).n
-      : (await db.get('SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND user_id=?', [user.id])).n;
-    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: m.rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason }, unread } };
+    const [whose, id] = m ? ['seller_id', m.id] : ['user_id', user.id];
+    const unread = (await db.get(`SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND ${whose}=?`, [id])).n;
+    const latest = unread ? await db.get(`SELECT id, text FROM notifications WHERE read=0 AND ${whose}=? ORDER BY id DESC LIMIT 1`, [id]) : null;
+    const papers = m && files && PERMS.docs.includes(m.member_role) ? !await db.get("SELECT 1 AS x FROM seller_documents WHERE seller_id=? AND kind='voen'", [m.id]) : false;
+    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: m.rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason, needs_voen_document: papers }, unread, latest, features } };
   });
   r('GET', '/notifications', { auth: true }, async ({ user }) => {
     const m = await membership(user.id);
@@ -512,11 +598,15 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
           await db.run(`INSERT INTO order_items (seller_order_id, product_id, title, sku, unit_price_qepik, qty, commission_bps, commission_qepik) VALUES (?,?,?,?,?,?,?,?)`,
             [soId, l.productId, l.title, l.sku, l.unit_price_qepik, l.qty, l.c.bps, l.c.amount]);
         }
-        if (method === 'cod') await notify({ sellerId: g.seller.id, text: `Yeni sifariş ${number} (qapıda ödəniş)` });
+        if (method === 'cod') {
+          await notify({ sellerId: g.seller.id, text: `Yeni sifariş ${number} (qapıda ödəniş)` });
+          await newOrderLetter(g.seller.id, number, lines, g.delivery_method, g.items_qepik + g.delivery_fee_qepik);
+        }
       }
       let paymentId = null;
       if (method === 'card') paymentId = Number((await db.run('INSERT INTO payments (order_id, provider, amount_qepik, status, created_at, updated_at) VALUES (?,?,?,?,?,?)',
         [orderId, payment.name, q.total_qepik, 'pending', t, t])).lastInsertRowid);
+      if (user && method === 'cod') await orderPlacedLetter(user.email, number, q.total_qepik);
       return { orderId, number, paymentId };
     });
     let redirectUrl = null, paymentRef = null;
@@ -527,6 +617,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     }
     return { body: { number: result.number, phone, total_qepik: q.total_qepik, payment_method: method, redirectUrl, paymentRef } };
   });
+  const orderPlacedLetter = (to, number, total) => letter(to, 'order_placed', `Sifarişiniz qeydə alındı: ${number}`, ['Salam!', '', `${number} nömrəli sifarişiniz mağazaya göndərildi.`, `Məbləğ: ${formatAzn(total)}`, '', 'Sifarişin gedişinə baxmaq üçün:'], '/account');
   async function orderDetail(o) {
     const subs = await db.all(`SELECT so.*, s.store_name, s.slug AS seller_slug, s.contact_phone AS seller_phone, s.pickup_address FROM seller_orders so JOIN sellers s ON s.id=so.seller_id WHERE so.order_id=? ORDER BY so.id`, [o.id]);
     for (const so of subs) {
@@ -592,9 +683,12 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
           assertTransition(s.status, 'paid', 'system');
           await db.run("UPDATE seller_orders SET status='paid', updated_at=? WHERE id=?", [iso(), s.id]);
           await db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, created_at) VALUES (?,?,?,?,?)', [s.id, s.status, 'paid', 'system', iso()]);
-          const sellerId = (await db.get('SELECT seller_id FROM seller_orders WHERE id=?', [s.id])).seller_id;
-          await notify({ sellerId, text: `Yeni ödənilmiş sifariş ${number}` });
+          const so = await db.get('SELECT seller_id, delivery_method FROM seller_orders WHERE id=?', [s.id]);
+          await notify({ sellerId: so.seller_id, text: `Yeni ödənilmiş sifariş ${number}` });
+          await newOrderLetter(so.seller_id, number, await db.all('SELECT title, qty FROM order_items WHERE seller_order_id=? ORDER BY id', [s.id]), so.delivery_method, s.items_qepik + s.delivery_fee_qepik);
         }
+        const b = backQ < p.amount_qepik && await db.get('SELECT u.email FROM orders o JOIN users u ON u.id=o.buyer_user_id WHERE o.id=?', [p.order_id]);
+        if (b) await orderPlacedLetter(b.email, number, p.amount_qepik - backQ);
       } else {
         await db.run("UPDATE payments SET status='failed', updated_at=? WHERE id=?", [iso(), p.id]);
         for (const s of subs) {
@@ -642,6 +736,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await db.run("UPDATE sellers SET store_name=?, legal_type=?, voen=?, iban=?, legal_address=?, contact_phone=?, status='pending', reject_reason=NULL WHERE id=?",
       [f.store, f.legal, f.voen, f.iban, f.addr, f.phone, seller.id]);
     await audit(user.id, 'seller.reapply', 'seller', seller.id);
+    await notifyAdmins(`Yeni mağaza müraciəti: ${f.store}`);
     return { body: { ok: true, status: 'pending' } };
   });
   // VÖEN and IBAN only for the roles that see money
@@ -769,6 +864,53 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await audit(user.id, 'seller.update_store', 'seller', seller.id, { fee, free });
     return { body: { ok: true } };
   });
+  // Papers for the store check. Files go to private storage; only the store's owner and manager and the admin can open them.
+  const DOC_KINDS = ['voen', 'registry', 'bank', 'other'], DOC_MAX = 3 * 1024 * 1024;
+  const MAGIC = { 'application/pdf': '%PDF-', 'image/jpeg': '\xff\xd8\xff', 'image/png': '\x89PNG' };
+  const docList = (sellerId) => db.all('SELECT id, kind, name, type, size, created_at FROM seller_documents WHERE seller_id=? ORDER BY id', [sellerId]);
+  if (files) {
+    r('GET', '/seller/documents', { seller: 'docs' }, async ({ seller }) => ({ body: await docList(seller.id) }));
+    r('POST', '/seller/documents', { seller: 'docs' }, async ({ seller, body, user }) => {
+      const kind = oneOf(body, 'kind', DOC_KINDS);
+      const name = str(body, 'name', { max: 300 }).replace(/[\u0000-\u001f\u007f"\\/]/g, ' ').trim().slice(-120) || 'sənəd';
+      const m = /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(body.file || '')); if (!m) bad('bad_file', 'file');
+      if (m[2].length > DOC_MAX * 1.34) bad('file_too_large', 'file');
+      let bin; try { bin = atob(m[2]); } catch { bad('bad_file', 'file'); }
+      if (bin.length > DOC_MAX) bad('file_too_large', 'file');
+      if (!bin.startsWith(MAGIC[m[1]])) bad('bad_file', 'file'); // the content must be what the name says
+      const key = `${seller.id}/${randomToken(16)}`; const full = () => { throw new HttpError(409, 'too_many_documents'); };
+      if ((await docList(seller.id)).length >= 8) full();
+      await files.put(key, Uint8Array.from(bin, (c) => c.charCodeAt(0)), m[1]);
+      let id;
+      try {
+        id = await tx(async () => {
+          if ((await docList(seller.id)).length >= 8) full();
+          const id = Number((await db.run('INSERT INTO seller_documents (seller_id, kind, name, type, size, file_key, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?)', [seller.id, kind, name, m[1], bin.length, key, user.id, iso()])).lastInsertRowid);
+          await audit(user.id, 'seller.document_add', 'seller', seller.id, { document: id, kind });
+          if (seller.status !== 'approved') await notifyAdmins(`Mağaza sənəd yüklədi: ${seller.store_name}`);
+          return id;
+        }, 'seller:' + seller.id);
+      } catch (e) { await files.del(key).catch(() => {}); throw e; }
+      return { status: 201, body: { id } };
+    });
+    // after approval the papers stay as the record of what was checked
+    r('POST', '/seller/documents/:id/remove', { seller: 'docs' }, async ({ seller, params, user }) => {
+      const d = await db.get('SELECT id, file_key FROM seller_documents WHERE id=? AND seller_id=?', [Number(params.id) || 0, seller.id]); if (!d) notFound();
+      if (['approved', 'suspended'].includes(seller.status)) throw new HttpError(409, 'documents_locked');
+      await files.del(d.file_key);
+      await db.run('DELETE FROM seller_documents WHERE id=?', [d.id]);
+      await audit(user.id, 'seller.document_remove', 'seller', seller.id, { document: d.id });
+      return { body: { ok: true } };
+    });
+    r('GET', '/documents/:id', { auth: true }, async ({ params, user }) => {
+      const d = await db.get('SELECT * FROM seller_documents WHERE id=?', [Number(params.id) || 0]); if (!d) notFound();
+      const admin = user.role === 'admin' && user.portal === 'admin'; const m = !admin && user.portal === 'seller' ? await membership(user.id) : null;
+      if (!admin && !(m && m.id === d.seller_id && PERMS.docs.includes(m.member_role))) notFound();
+      const bytes = await files.get(d.file_key); if (!bytes) notFound();
+      if (admin) await audit(user.id, 'seller.document_open', 'seller', d.seller_id, { document: d.id });
+      return { file: { type: d.type, bytes, open: false, name: d.name } };
+    });
+  }
   r('GET', '/seller/staff', { seller: 'orders:read' }, async ({ seller }) => ({ body: await db.all('SELECT u.id, u.name, u.email, m.role FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=?', [seller.id]) }));
   // the owner creates a separate account for each team member; it gets a one-time password that must be changed at first sign-in
   r('POST', '/seller/staff', { seller: 'staff:write' }, async ({ seller, body, user }) => {
@@ -820,18 +962,24 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { body: { gmv: gmv.v, orders: gmv.n, commission_earned: commission, commission_expected: expected, sellers, topCats, bySeller, pending } };
   });
   r('GET', '/admin/sellers', { admin: true }, async ({ query }) => ({
-    body: await db.all(`SELECT s.*, u.email AS owner_email, u.name AS owner_name, (SELECT pct_bps FROM commission_rules WHERE scope='seller' AND ref_id=s.id) AS commission_bps,
+    body: await each(await db.all(`SELECT s.*, u.email AS owner_email, u.name AS owner_name, (SELECT pct_bps FROM commission_rules WHERE scope='seller' AND ref_id=s.id) AS commission_bps,
       (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS products
-      FROM sellers s LEFT JOIN seller_members m ON m.seller_id=s.id AND m.role='owner' LEFT JOIN users u ON u.id=m.user_id ${query.status ? 'WHERE s.status=?' : ''} ORDER BY s.id DESC`, query.status ? [query.status] : [])
+      FROM sellers s LEFT JOIN seller_members m ON m.seller_id=s.id AND m.role='owner' LEFT JOIN users u ON u.id=m.user_id ${query.status ? 'WHERE s.status=?' : ''} ORDER BY s.id DESC`, query.status ? [query.status] : []), async (s) => (files ? { ...s, documents: await docList(s.id) } : s))
   }));
+  if (mail) r('GET', '/admin/emails', { admin: true }, async () => ({ body: { preview: !!mail.preview, sending: !!mail.send,
+    list: await db.all(`SELECT id, to_addr, kind, subject, status, created_at, sent_at${mail.preview ? ', body' : ''} FROM emails ORDER BY id DESC LIMIT 100`) } }));
   r('POST', '/admin/sellers/:id/decision', { admin: true }, async ({ params, body, user }) => {
     const s = await db.get('SELECT * FROM sellers WHERE id=?', [Number(params.id)]); if (!s) notFound();
     const decision = oneOf(body, 'decision', ['approve', 'reject', 'suspend']);
     const to = { approve: 'approved', reject: 'rejected', suspend: 'suspended' }[decision];
     const reason = decision === 'approve' ? null : str(body, 'reason', { min: 3, max: 300 });
+    // the site promises buyers that a store is checked by its papers
+    if (files && to === 'approved' && s.status !== 'suspended' && !await db.get("SELECT 1 AS x FROM seller_documents WHERE seller_id=? AND kind='voen'", [s.id])) throw new HttpError(409, 'documents_missing');
     await db.run('UPDATE sellers SET status=?, reject_reason=? WHERE id=?', [to, reason, s.id]);
     await audit(user.id, 'seller.' + decision, 'seller', s.id, { reason });
     await notify({ sellerId: s.id, text: decision === 'approve' ? 'Mağazanız təsdiqləndi. İndi məhsul əlavə edə bilərsiniz.' : `Mağaza statusu: ${to}. Səbəb: ${reason}` });
+    await letter(await ownerEmail(s.id), 'store_' + decision, decision === 'approve' ? 'Mağazanız təsdiqləndi' : decision === 'reject' ? 'Mağaza müraciəti rədd edildi' : 'Mağazanız dayandırıldı',
+      ['Salam!', '', decision === 'approve' ? `“${s.store_name}” mağazası təsdiqləndi. İndi məhsul əlavə edə bilərsiniz.` : `“${s.store_name}”: ${decision === 'reject' ? 'müraciət rədd edildi' : 'mağaza dayandırıldı'}.`, ...(reason ? [`Səbəb: ${reason}`] : []), '', 'Satıcı kabineti:'], '/seller');
     return { body: { ok: true } };
   });
   r('PUT', '/admin/sellers/:id', { admin: true }, async ({ params, body, user }) => {
@@ -967,6 +1115,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     }
   }
   return {
+    sendLetters: () => { const p = queue.then(sendLetters); queue = p.catch(() => {}); return p; },
     handle: (req) => { const p = queue.then(async () => await dispatch(req)); queue = p.catch(() => {}); return p; },
     internals: { changeSellerOrderStatus, sellerBalance, quote, sweepCompleted,
       sessionFor: async (email, portal) => await createSession((await db.get('SELECT id FROM users WHERE email=?', [email])).id, portal) }

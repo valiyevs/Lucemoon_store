@@ -12,7 +12,8 @@ test('hosted API', { skip: !PG && 'needs PostgreSQL (TEST_PG_URL)' }, async (t) 
   const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'k1' }; const b64 = (x) => Buffer.from(x).toString('base64url');
   const token = async (over = {}) => { const head = b64(JSON.stringify({ alg: 'RS256', kid: 'k1' })) + '.' + b64(JSON.stringify({ iss: 'https://oidc.vercel.com/' + VERCEL.team, aud: 'https://vercel.com/' + VERCEL.team, project_id: VERCEL.projectId, environment: 'preview', exp: Date.now() / 1000 + 600, ...over }));
     return head + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(head))); };
-  const make = () => makeHandler({ postgres, dbUrl: PG, vercel: VERCEL, environments: ENVIRONMENTS, schema, fetchKeys: async () => ({ keys: [jwk] }) });
+  const box = new Map(), files = { put: async (k, b, type) => { box.set(k, b); }, get: async (k) => box.get(k) || null, del: async (k) => { box.delete(k); } }; const outbox = [], waiting = [];
+  const make = () => makeHandler({ postgres, dbUrl: PG, vercel: VERCEL, environments: ENVIRONMENTS, schema, files, sendMail: async (m) => { outbox.push(m); }, later: (p) => { waiting.push(p); }, fetchKeys: async () => ({ keys: [jwk] }) });
   const h1 = make(), h2 = make(); // two server processes
   t.after(async () => { await h1.close(); await h2.close(); await adminSql.unsafe(`DROP SCHEMA ${schema} CASCADE`); await adminSql.end(); });
   const good = await token();
@@ -40,6 +41,24 @@ test('hosted API', { skip: !PG && 'needs PostgreSQL (TEST_PG_URL)' }, async (t) 
   await t.test('the role switch opens sample accounts only', async () => {
     assert.equal((await call(h1, 'POST', '/auth/register', { name: 'Real Adam', email: 'real@example.com', phone: '+994501112233', password: 'uzun-parol-1' })).status, 200);
     assert.equal((await call(h1, 'POST', '/demo/switch', { email: 'real@example.com' })).status, 404);
+  });
+  await t.test('a forgotten password: the letter goes out once after the answer, and the link works on another process', async () => {
+    const ip = { head: { 'x-lm-ip': '10.0.0.2' } };
+    const r = await call(h1, 'POST', '/auth/forgot', { email: 'real@example.com', portal: 'buyer' }, ip); assert.equal(r.status, 200);
+    await Promise.all([...waiting, call(h2, 'GET', '/me')]); await Promise.all(waiting);
+    const got = outbox.filter((m) => /bərpası/.test(m.subject)); assert.equal(got.length, 1); assert.equal(got[0].to, 'real@example.com');
+    const token = /#buyer\.(\w+)/.exec(got[0].text)[1];
+    const rs = await Promise.all([h1, h2, h1].map((h) => call(h, 'POST', '/auth/reset', { token, new_password: 'yeni-uzun-parol' }, ip))); assert.deepEqual(rs.map((x) => x.status).sort(), [200, 410, 410]);
+    assert.equal((await call(h2, 'POST', '/auth/login', { email: 'real@example.com', password: 'yeni-uzun-parol', portal: 'buyer' }, ip)).status, 200);
+  });
+  await t.test('a store paper of almost 3 MB goes in and comes back as a download', async () => {
+    const sid = async (email) => (await call(h1, 'POST', '/demo/switch', { email }, { head: { 'x-lm-ip': '10.0.0.3' } })).r.headers.get('set-cookie').split(';')[0];
+    const cookie = await sid('satici5@demo.az'); const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(2.9 * 1024 * 1024, 7)]);
+    const up = await call(h1, 'POST', '/seller/documents', { kind: 'voen', name: 'VÖEN sənədi.pdf', file: 'data:application/pdf;base64,' + pdf.toString('base64') }, { cookie }); assert.equal(up.status, 201);
+    const get = (c) => h2(new Request('https://x.functions.supabase.co/api/documents/' + up.body.id, { headers: { 'x-lm-gate': good, cookie: c } }));
+    const back = await get(await sid('admin@demo.az')); assert.equal(back.status, 200); assert.equal(back.headers.get('cache-control'), 'private, no-store'); assert.match(back.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''V%C3%96EN%20s/);
+    assert.ok(Buffer.from(await back.arrayBuffer()).equals(pdf)); assert.equal((await get(await sid('satici1@demo.az'))).status, 404);
+    assert.equal((await call(h1, 'POST', '/checkout', { x: 'y'.repeat(2.1e6) })).status, 413);
   });
   await t.test('too many attempts from one address', async () => {
     const rs = []; for (let i = 0; i < 65; i++) rs.push((await call(h1, 'GET', '/orders/EM-000000-00000' + i, null, { head: { 'x-lm-ip': '10.0.0.9' } })).status);

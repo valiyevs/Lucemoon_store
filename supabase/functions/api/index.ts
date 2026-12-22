@@ -1,4 +1,9 @@
 import postgres from 'npm:postgres@4.3.0';
 import { makeHandler } from './server.js';
+import { documentStorage } from './storage.js';
 import { ENVIRONMENTS, VERCEL } from './config.js';
-Deno.serve(makeHandler({ postgres, dbUrl: Deno.env.get('SUPABASE_DB_URL'), vercel: VERCEL, environments: ENVIRONMENTS }));
+const env = (k: string) => Deno.env.get(k);
+const files = documentStorage({ url: env('SUPABASE_URL'), key: JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default, legacyKey: env('SUPABASE_SERVICE_ROLE_KEY') });
+// deno-lint-ignore no-explicit-any
+const later = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil(p);
+Deno.serve(makeHandler({ postgres, dbUrl: env('SUPABASE_DB_URL'), vercel: VERCEL, environments: ENVIRONMENTS, files, later }));

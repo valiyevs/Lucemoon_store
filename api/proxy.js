@@ -2,7 +2,7 @@
 // which is how the API knows the call comes from this site. The browser sees one address, so the sign-in cookie stays first-party.
 import { API_URL } from '../supabase/api-url.js';
 const PASS = ['content-type', 'cookie', 'x-requested-with', 'x-signature'];
-const BACK = ['content-type', 'cache-control', 'x-content-type-options'];
+const BACK = ['content-type', 'content-disposition', 'cache-control', 'x-content-type-options'];
 export default {
   async fetch(request) {
     const url = new URL(request.url); const path = url.searchParams.get('lmpath') ?? url.pathname.replace(/^\/api\/?/, ''); url.searchParams.delete('lmpath');

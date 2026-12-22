@@ -93,6 +93,23 @@ CREATE TABLE IF NOT EXISTS payouts (
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY, user_id INTEGER, seller_id INTEGER, text TEXT NOT NULL,
   read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+-- Password reset links: only a hash of the code is kept, so the table alone opens no account.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_resets_user ON password_resets(user_id);
+-- Letters. kept = written while no mail service is connected (never sent later); the text is erased once a letter is sent.
+CREATE TABLE IF NOT EXISTS emails (
+  id INTEGER PRIMARY KEY, to_addr TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','sent','failed','kept')),
+  attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT);
+CREATE INDEX IF NOT EXISTS ix_emails_queue ON emails(status, next_at);
+-- Papers a store sends for the check. The file itself is in private storage under file_key.
+CREATE TABLE IF NOT EXISTS seller_documents (
+  id INTEGER PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES sellers(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('voen','registry','bank','other')), name TEXT NOT NULL, type TEXT NOT NULL,
+  size INTEGER NOT NULL, file_key TEXT NOT NULL UNIQUE, uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_docs_seller ON seller_documents(seller_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER,
   detail TEXT, created_at TEXT NOT NULL);

@@ -1,6 +1,6 @@
-// Writes the PostgreSQL tables for Supabase from the one schema in src/core/schema.js: npm run schema:pg
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Writes the whole PostgreSQL schema from the one in src/core/schema.js to supabase/schema.sql: npm run schema:pg
+// A change to a database that already runs goes into a new file in supabase/migrations.
+import { writeFileSync } from 'node:fs';
 import { SCHEMA } from '../src/core/schema.js';
 import { pgSchema } from '../src/db/postgres.js';
-const dir = new URL('../supabase/migrations/', import.meta.url).pathname; mkdirSync(dir, { recursive: true });
-writeFileSync(dir + '20261222180000_lucemoon_schema.sql', pgSchema(SCHEMA));
+writeFileSync(new URL('../supabase/schema.sql', import.meta.url), pgSchema(SCHEMA));

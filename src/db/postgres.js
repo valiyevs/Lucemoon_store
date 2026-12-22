@@ -1,7 +1,7 @@
 // Adapter over PostgreSQL (the `postgres` driver) for the shared database. Same four calls as the SQLite adapters
 // (all/get/run/exec), but they return promises; the core awaits them.
 // One adapter = one reserved connection: a request keeps it from start to end, so BEGIN...COMMIT stay together.
-const WITH_ID = new Set(['users', 'sellers', 'categories', 'attribute_definitions', 'brands', 'products', 'orders', 'seller_orders', 'order_items', 'seller_order_events', 'payments', 'commission_rules', 'ledger_entries', 'payouts', 'notifications', 'audit_log']);
+const WITH_ID = new Set(['users', 'sellers', 'categories', 'attribute_definitions', 'brands', 'products', 'orders', 'seller_orders', 'order_items', 'seller_order_events', 'payments', 'commission_rules', 'ledger_entries', 'payouts', 'notifications', 'audit_log', 'emails', 'seller_documents']);
 const cache = new Map();
 // the core writes SQL with ? marks; PostgreSQL numbers them ($1, $2, ...). Marks inside '...' are text and stay.
 export function toPg(sql) {
@@ -52,6 +52,7 @@ CREATE INDEX IF NOT EXISTS ix_members_user ON ${schema}.seller_members(user_id);
 CREATE INDEX IF NOT EXISTS ix_sessions_user ON ${schema}.sessions(user_id);
 CREATE INDEX IF NOT EXISTS ix_notif_user ON ${schema}.notifications(user_id);
 CREATE INDEX IF NOT EXISTS ix_notif_seller ON ${schema}.notifications(seller_id);
+CREATE INDEX IF NOT EXISTS ix_docs_user ON ${schema}.seller_documents(uploaded_by);
 CREATE INDEX IF NOT EXISTS ix_payouts_seller ON ${schema}.payouts(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ledger_so ON ${schema}.ledger_entries(seller_order_id);
 CREATE INDEX IF NOT EXISTS ix_products_brand ON ${schema}.products(brand_id);
