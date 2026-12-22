@@ -56,3 +56,12 @@ Moving to the planned stack later: the schema maps one to one to Postgres tables
 3. Hosting, domain, HTTPS (set `NODE_ENV=production` for secure cookies).
 4. Legal pages: offer for buyers, contract for sellers, privacy policy (with a lawyer).
 5. The items under "Left out" that are needed for launch.
+
+## Shared database (22 Dec 2026, branch `server-db`)
+- One core, two databases. `src/core` awaits every database call; `src/db/node-sqlite.js` (tests, local server), `src/db/sqljs.js` (browser demo) and `src/db/postgres.js` (shared database) are interchangeable. The whole test suite runs on both: `npm test`, and `TEST_PG_URL=postgres://... npm test` after `npm i postgres`.
+- PostgreSQL is a Supabase project in Frankfurt. The tables are in their own schema `lucemoon`, which the public data API does not serve, with row level security and no policies. `npm run schema:pg` writes the migration from `src/core/schema.js`.
+- The API is one Supabase Edge Function (`supabase/functions/api`). Its database connection is built in, so no database password is stored in this repository or on Vercel.
+- The browser talks to `/api` on the site itself. `api/proxy.js` passes the request on with the identity token Vercel signs for this project; the API checks the signature, project and environment and refuses everyone else.
+- Only the `preview` environment may call it for now: sample stores, role switch, test card payment. `production` is added in `supabase/functions/api/config.js` when the owner decides to open the shop.
+- Two requests at the same moment: actions on an order or a payout take a named lock, stock rows change in product order, sign-in attempts are counted in the database.
+- Product photos of sellers are sent by address (`/api/images/:id`), not inside every list.

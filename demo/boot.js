@@ -24,7 +24,7 @@ async function loadSql() {
 let SQL, raw, app, token = store.get(TOKEN), saveTimer;
 const status = (t) => { const v = document.getElementById('view'); if (v && !app) v.innerHTML = `<p class="muted">${t}</p>`; };
 async function fresh() {
-  raw = new SQL.Database(); const db = wrapSqlJs(raw); migrate(db);
+  raw = new SQL.Database(); const db = wrapSqlJs(raw); await migrate(db);
   status('Nümunə mağazalar və məhsullar hazırlanır…');
   await seed(db, { hashes: SEED_HASHES }); // each sample account has its own password; only hashes ship with the site
   app = createApp({ db, demo: true, ...G }); await seedOrders(app); token = null; store.del(TOKEN); save();
@@ -34,7 +34,7 @@ const ready = (async () => {
   status('Demo yüklənir…');
   SQL = await loadSql();
   const saved = store.get(KEY);
-  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); migrate(db); app = createApp({ db, demo: true, ...G }); return; } catch { /* corrupted: start over */ } }
+  if (saved) { try { raw = new SQL.Database(b64.dec(saved)); const db = wrapSqlJs(raw); await migrate(db); app = createApp({ db, demo: true, ...G }); return; } catch { /* corrupted: start over */ } }
   await fresh();
 })();
 

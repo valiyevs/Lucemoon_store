@@ -10,6 +10,7 @@ import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
+const TEST = !DEMO && !!SITE.test; // the test address: real shared database, sample stores, no real money
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -449,7 +450,7 @@ on('/checkout', async () => {
   if (d.problems.length) return go('/cart');
   const pickups = d.groups.filter((g) => g.delivery_method === 'pickup').length, allPickup = pickups === d.groups.length;
   view.innerHTML = `${crumbs(['Səbət', '/cart'], ['Rəsmiləşdirmə'])}<div class="head7"><h1>Sifarişin rəsmiləşdirilməsi</h1><span class="secure">${icon('shield')} Təhlükəsiz ödəniş</span></div><form id="co" class="cols7"><div class="stackv">
-    ${DEMO ? '<div class="banner"><span>Demo rejimi: sayt hələ sınaqdadır.</span> <span>Bu sifariş heç bir mağazaya getmir və pul alınmır.</span></div>' : ''}
+    ${DEMO ? '<div class="banner"><span>Demo rejimi: sayt hələ sınaqdadır.</span> <span>Bu sifariş heç bir mağazaya getmir və pul alınmır.</span></div>' : TEST ? '<div class="banner"><span>Sınaq ünvanı: pul alınmır.</span> <span>Sifariş nümunə mağazanın kabinetinə düşür, heç kim mal göndərmir.</span></div>' : ''}
     ${u.id ? '' : '<div class="banner">Qeydiyyatsız da sifariş verə bilərsiniz. <a href="/login?next=/checkout" data-go="/login?next=/checkout">Daxil olsanız</a> sifarişlər hesabınızda saxlanılır.</div>'}
     <section class="card"><h3 class="mt0"><span class="stepn">1</span>Əlaqə məlumatı</h3><div class="row2"><label>Ad, soyad<input name="name" required value="${h(u.name || '')}" autocomplete="name"></label>
     <label>Telefon<input name="phone" required value="${h(u.phone || '+994')}" type="tel" inputmode="tel" autocomplete="tel"></label></div></section>
@@ -497,7 +498,7 @@ on('/order/:number', async (q, number) => {
   const note = (n) => o.sub_orders.some((s) => s.events.some((e) => e.note === n));
   const state = o.status === 'cancelled' ? `<div class="banner bad">${note('payment_failed') ? 'Ödəniş alınmadı, sifariş ləğv edildi. Səbəti yenidən yığıb təkrar cəhd edə bilərsiniz.' : note('payment_expired') ? 'Ödəniş vaxtında edilmədi, sifariş ləğv edildi. Səbəti yenidən yığıb təkrar cəhd edə bilərsiniz.' : `<span>Bu sifariş ləğv edilib.</span>${o.payment && o.payment.refunded_qepik ? ' <span>Ödənilmiş pul karta qaytarılır.</span>' : ''}`}</div>`
     : o.status === 'pending_payment' ? `<div class="banner"><span>Ödəniş gözlənilir. Ödəniş edilməsə, sifariş avtomatik ləğv olunacaq.</span>${o.payment && o.payment.ref ? ` <a href="/pay/${h(o.payment.ref)}" data-go="/pay/${h(o.payment.ref)}">Ödənişə keç</a>` : ''}</div>`
-    : DEMO ? '<div class="banner ok">Demo sifarişi yaradıldı. Mağazaya göndərilmir, yalnız bu brauzerdə görünür.</div>' : '<div class="banner ok">Sifarişiniz qəbul edildi. Statusu bu səhifədə izləyə bilərsiniz.</div>';
+    : DEMO ? '<div class="banner ok">Demo sifarişi yaradıldı. Mağazaya göndərilmir, yalnız bu brauzerdə görünür.</div>' : TEST ? '<div class="banner ok">Sınaq sifarişi yaradıldı və nümunə mağazanın kabinetinə düşdü.</div>' : '<div class="banner ok">Sifarişiniz qəbul edildi. Statusu bu səhifədə izləyə bilərsiniz.</div>';
   view.innerHTML = `<div class="head"><div><span class="kicker">Sifariş</span><h1>${h(o.number)}</h1></div>${canCancel ? '<button class="btn danger sm" id="cancel">Sifarişi ləğv et</button>' : ''}</div>
     ${state}
     ${orderHtml(o)}`;
@@ -563,7 +564,7 @@ on('/admin/login', (q) => authPage('admin', q));
 async function logout() { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); }
 on('/register', async () => {
   view.innerHTML = `<div class="authx buyer"><div class="authcard"><div class="ahead"><span class="aico">${icon('user')}</span><span class="kicker">Alıcı kabineti</span><h1>Qeydiyyat</h1><p class="muted small">Satıcı kimi qeydiyyat üçün <a href="/sell" data-go="/sell">Mağaza aç</a> səhifəsindən istifadə edin.</p></div>
-    ${DEMO ? '<p class="banner small">Demo rejimi: hesab yalnız bu brauzerdə yaranır.</p>' : ''}<form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+    ${DEMO ? '<p class="banner small">Demo rejimi: hesab yalnız bu brauzerdə yaranır.</p>' : TEST ? '<p class="banner small">Sınaq ünvanı: başqa yerdə işlətdiyiniz parolu yazmayın.</p>' : ''}<form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
     <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label><label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Qeydiyyatdan keç</button><p id="re" class="small" style="color:var(--bad)" role="alert"></p></form>
     <p class="small muted" style="text-align:center;margin:14px 0 0">Hesabınız var? <a href="/login" data-go="/login">Daxil ol</a></p></div></div>`;
@@ -624,7 +625,7 @@ on('/sell', async () => {
     <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Pulsuz çatdırılma həddini siz təyin edirsiniz</span></div>
     <div class="perk">${ic('lock')}<span><b>Ayrıca satıcı kabineti</b>Öz giriş ünvanı, öz parolu; hər işçiyə ayrıca hesab</span></div>
     <p class="small muted">Artıq mağazanız var? <a href="/seller/login" data-go="/seller/login">Satıcı kabinetinə daxil olun</a></p></div>
-    <form id="sf" class="card">${DEMO ? '<div class="banner"><span>Demo rejimi: müraciət hələ heç yerə göndərilmir.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : ''}<h3>Mağaza sahibinin hesabı</h3>
+    <form id="sf" class="card">${DEMO ? '<div class="banner"><span>Demo rejimi: müraciət hələ heç yerə göndərilmir.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : TEST ? '<div class="banner"><span>Sınaq ünvanı: müraciət ortaq bazaya düşür və admin onu görür.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : ''}<h3>Mağaza sahibinin hesabı</h3>
       <label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
       <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label>
       <label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
@@ -909,15 +910,15 @@ on('/admin/audit', async () => {
 // an API error in a button handler that has no message place of its own still reaches the user
 window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.status && e.reason.body) { e.preventDefault(); toast(e.reason.message); } });
 (async () => {
-  if (DEMO) {
+  if (DEMO || TEST) {
     const bar = $('#demoBar');
-    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow muted">Hər şey bu brauzerdə işləyir</span>
+    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} ${DEMO ? 'Demo' : 'Sınaq'}</span><span class="grow muted">${DEMO ? 'Hər şey bu brauzerdə işləyir' : 'Ortaq baza: hamı eyni sifarişləri görür'}</span>
       <select id="roleSel" aria-label="Demo rolu"><option value="">Rolu seç…</option>${DEMO_ROLES.map(([e, l]) => `<option value="${e}">${h(l)}</option>`).join('')}</select>
-      <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button><button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button></div>`;
+      <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button>${DEMO ? `<button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button>` : ''}</div>`;
     $('#roleSel').onchange = async (e) => { const v = e.target.value; e.target.value = ''; if (!v) return;
       const r = await api('POST', '/demo/switch', { email: v }); await loadMe(); go(HOME[r.portal]); toast('Rol dəyişdi: ' + DEMO_ROLES.find((x) => x[0] === v)[1]); };
     $('#trackBtn').onclick = () => go('/track');
-    $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
+    if (DEMO) $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }
   installI18n();
   await loadMe();

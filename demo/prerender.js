@@ -2,11 +2,10 @@
 // plus sitemap.xml and robots.txt, so search engines and link previews see real content and data
 // (schema.org JSON-LD) without running the app. In the browser the app takes over the page as usual.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createApp, migrate } from '../src/core/app.js';
 import { seed } from '../src/core/seed.js';
-import { wrapSqlJs } from '../src/db/sqljs.js';
+import { openDb } from '../src/db/node-sqlite.js';
 import { PHOTOS } from '../public/photos.js';
 import { PAGES } from '../public/pages.js';
 
@@ -20,8 +19,7 @@ const cut = (s, n = 158) => { s = String(s).replace(/\s+/g, ' ').trim(); return 
 
 export async function prerender(out, shell, site) {
   site = site.replace(/\/$/, '');
-  const SQL = await createRequire(import.meta.url)('sql.js')();
-  const db = wrapSqlJs(new SQL.Database()); migrate(db); await seed(db, { hashes: {} });
+  const db = openDb(); await migrate(db); await seed(db, { hashes: {} });
   const app = createApp({ db });
   const get = async (p) => { const [path, qs = ''] = p.split('?'); const r = await app.handle({ method: 'GET', path, query: Object.fromEntries(new URLSearchParams(qs)), body: {}, raw: '', headers: {} }); return r.body; };
   const photo = (p) => (PHOTOS.has(slugify(p.title)) ? `${site}/img/p/${slugify(p.title)}.webp` : `${site}/brand/og.png`);

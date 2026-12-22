@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   portal TEXT NOT NULL DEFAULT 'buyer', expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, since TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sellers (
   id INTEGER PRIMARY KEY, store_name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
   legal_type TEXT NOT NULL CHECK (legal_type IN ('company','entrepreneur')),
