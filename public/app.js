@@ -242,7 +242,7 @@ async function route() {
   renderTabbar(); renderCatbar();
   if (!current.startsWith('/s')) $('#q').value = '';
   // only show the skeleton when loading is noticeable, and only where nothing is drawn yet: a cabinet keeps its menu, a ready-made page keeps its text
-  const old = view.firstElementChild, ready = nav === 1 && !DEMO && view.querySelector('h1');
+  const old = view.firstElementChild, ready = nav === 1 && !DEMO && !current.includes('?') && view.querySelector('h1');
   const sk = S.sk = setTimeout(() => { if (S.cv) { if (S.cv.isConnected && !S.cv.childNodes.length) S.cv.innerHTML = SKELETON; } else if (!ready && view.firstElementChild === old) view.innerHTML = SKELETON; }, 150);
   for (const [re, fn] of ROUTES) {
     const m = current.match(re);

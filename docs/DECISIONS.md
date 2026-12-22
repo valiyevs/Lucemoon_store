@@ -65,3 +65,4 @@ Moving to the planned stack later: the schema maps one to one to Postgres tables
 - Only the `preview` environment may call it for now: sample stores, role switch, test card payment. `production` is added in `supabase/functions/api/config.js` when the owner decides to open the shop.
 - Two requests at the same moment: actions on an order or a payout take a named lock, stock rows change in product order, sign-in attempts are counted in the database.
 - Product photos of sellers are sent by address (`/api/images/:id`), not inside every list.
+- Pages and late answers: with a real server an answer can arrive after the visitor has moved on. `api()` drops a read that belongs to a page already left, and the loading skeleton is drawn only where nothing is drawn yet. Reads not tied to a page pass `keep`.
