@@ -12,7 +12,7 @@ export default {
     let r; try { r = await fetch(`${API_URL}/${path.split('/').map(encodeURIComponent).join('/')}${url.search}`, { method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(25000) }); }
     catch { return Response.json({ error: 'server_error' }, { status: 502 }); }
     const out = new Headers(); for (const k of BACK) { const v = r.headers.get(k); if (v) out.set(k, v); }
-    for (const c of r.headers.getSetCookie()) out.append('set-cookie', c);
+    for (const c of r.headers.getSetCookie()) if (c.startsWith('sid=')) out.append('set-cookie', c); // ours only, not the host's own
     return new Response(r.body, { status: r.status, headers: out });
   }
 };
