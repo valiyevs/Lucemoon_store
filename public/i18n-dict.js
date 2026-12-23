@@ -142,6 +142,15 @@ const T = {
   'Yoxlanılıb': ['Проверен', 'Verified'],
   'Reytinq {n}': ['Рейтинг {0}', 'Rating {0}'],
   'İşıqlı müasir qonaq otağı': ['Светлая современная гостиная', 'Bright modern living room'],
+  'Damda günəş paneli quraşdırılır': ['На крыше устанавливают солнечную панель', 'A solar panel being installed on a roof'],
+  'Rəngli elektrik naqilləri': ['Разноцветные электрические провода', 'Coloured electrical wires'],
+  'Divarda ağ açar': ['Белый выключатель на стене', 'White switch on a wall'],
+  'Yanan lampa': ['Горящая лампа', 'A lit bulb'],
+  'Akkumulyatorlu drel və bolqarka': ['Аккумуляторная дрель и болгарка', 'Cordless drill and angle grinder'],
+  'Kleşşi ampermetr': ['Токоизмерительные клещи', 'Clamp meter'],
+  'Damda günəş panelləri': ['Солнечные панели на крыше', 'Solar panels on a roof'],
+  'Montaj qutuları və borular': ['Монтажные коробки и трубы', 'Mounting boxes and conduits'],
+  'Avtomat açarlar': ['Автоматические выключатели', 'Circuit breakers'],
   'Usta elektrik paneli üzərində işləyir': ['Электрик работает с электрощитом', 'An electrician working on a panel'],
 
   // ---------- product card ----------
