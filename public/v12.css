@@ -94,7 +94,7 @@
 .v12 .sec{margin:36px 0 14px}.v12 .sec h2{font-size:clamp(21px,2.4vw,28px);font-weight:700}
 .ctiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 10px}
 .ctile{color:var(--ink);display:block}
-.ctile .cph{display:block;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--tile)}
+.ctile .cph{display:block;position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--tile)}
 .ctile img{width:100%;height:100%;object-fit:cover;object-position:var(--pos)!important;transform:scale(var(--z));transform-origin:var(--pos);transition:transform .3s}
 .ctile:hover img{transform:scale(calc(var(--z)*1.05))}
 .ctile b{display:block;font:600 14px/1.25 var(--text);margin-top:8px;overflow-wrap:break-word;hyphens:auto}
@@ -115,7 +115,7 @@
 .v12 .mini .spch{display:none}.v12 .mini b{font-size:13px}.v12 .mini .price{font-size:16px}
 @media(max-width:480px){.v12 .mini{flex-direction:column;align-items:stretch}.v12 .mini .thumb{width:100%;aspect-ratio:16/10}}
 .sellin{margin-top:40px;border-radius:18px;overflow:hidden;background:var(--soft);display:grid}
-.sellin img{width:100%;height:200px;object-fit:cover}
+.sellin img{position:static;width:100%;height:200px;object-fit:cover}
 .sellin>div{padding:24px}.sellin h2{font-size:clamp(24px,2.6vw,32px);font-weight:700;margin-bottom:8px}.sellin p{max-width:46ch;color:var(--ink2);margin-bottom:18px}
 @media(min-width:960px){.sellin{grid-template-columns:1fr 1fr;align-items:center}.sellin img{height:300px}.sellin>div{padding:40px 48px}}
 .stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:0 24px}
@@ -141,7 +141,7 @@
 .v12 .prod .price{font-size:21px}
 .v12 .prod .ptitle{font:500 14.5px/1.35 var(--text);min-height:0;margin:0 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sline{display:flex;flex-wrap:wrap;font:600 13px/1.4 var(--text);color:var(--ink)}
-.sline span+span::before{content:"·";margin:0 6px;color:var(--line2)}
+.sline span+span::before{content:"·";margin:0 6px;color:var(--mute)}
 .v12 .prod .meta{margin:4px 0 0;font-size:13px;gap:8px;flex-wrap:nowrap}
 .v12 .prod .seller{color:var(--mute);font:500 13px var(--text);margin:0;min-width:0}
 .v12 .prod .low{font:600 13px var(--text);color:#B45309;margin-top:4px;display:flex;align-items:center;gap:6px}
