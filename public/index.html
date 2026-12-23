@@ -15,18 +15,20 @@
 <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="v12.css">
 </head>
-<body>
+<body class="v12">
 <div id="demoBar"></div>
 <header class="top">
   <div class="wrap bar">
     <a class="logo" href="/" data-go="/" aria-label="Lucemoon, ana səhifə"><img class="lgo" src="brand/lucemoon-logo.svg" alt="Lucemoon" width="158" height="36"><small class="tagl">Elektrik bazarı</small></a>
-    <a class="catbtn" href="/s" data-go="/s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Kataloq</a>
-    <form class="search" id="searchForm" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Məhsul, brend, part nömrəsi, EAN" aria-label="Axtarış" enterkeyhint="search"><button aria-label="Axtar">Axtar</button></form>
+    <a class="catbtn" href="/s" role="button" aria-expanded="false" aria-controls="mega"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Kataloq</a>
+    <form class="search" id="searchForm" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Məsələn: avtomat 16A, kabel 3x2.5" aria-label="Axtarış" enterkeyhint="search"><button aria-label="Axtar">Axtar</button><div id="sugg" hidden></div></form>
     <div class="lang" role="group" aria-label="Dil"><button type="button" aria-pressed="true">AZ</button><button type="button" data-lang="ru" aria-pressed="false">RU</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
     <nav class="nav" id="nav" aria-label="Hesab"></nav>
   </div>
   <nav class="catbar" id="catbar" aria-label="Kateqoriyalar"><div class="wrap"></div></nav>
+  <div id="mega" hidden></div>
 </header>
 <main class="wrap" id="view"><div class="sk-grid"><i></i><i></i><i></i><i></i></div></main>
 <footer class="foot"><div class="wrap"><div class="frow">

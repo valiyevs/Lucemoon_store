@@ -10,6 +10,8 @@ import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
+const EMBED = window.__EMBED__ || null; // design preview inside another page: addresses stay in memory
+const DIR = (EMBED && EMBED.dir) || (() => { try { const v = new URLSearchParams(location.search).get('dizayn'); if (v) sessionStorage.setItem('lm_dir', v); return sessionStorage.getItem('lm_dir') === 'b' ? 'b' : 'a'; } catch { return 'a'; } })(); // a: Vitrin, b: Usta
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,7 +115,11 @@ const clampQty = (n) => Math.max(1, Math.min(999, Math.floor(n) || 1)); // the s
 const S = { me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
 const MOON = '<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span>';
 try { S.px = JSON.parse(localStorage.getItem('em_px') || '{}') || {}; S.cart = (JSON.parse(localStorage.getItem('em_cart') || '[]') || []).filter((i) => i && Number.isInteger(i.productId) && i.qty > 0).map((i) => ({ productId: i.productId, qty: clampQty(i.qty) })); S.lastOrder = JSON.parse(sessionStorage.getItem('em_orders') || '{}') || {}; S.pickup = JSON.parse(localStorage.getItem('em_pickup') || '[]'); } catch {}
-const saveCart = () => { try { localStorage.setItem('em_cart', JSON.stringify(S.cart)); localStorage.setItem('em_pickup', JSON.stringify(S.pickup)); } catch {} renderNav(); };
+const inCart = (id) => (S.cart.find((i) => i.productId === id) || { qty: 0 }).qty;
+const ctlIn = (id, stock) => { const q = inCart(id); return !(stock > 0) ? '<button class="add" disabled><span>Bitib</span></button>' : q ? `<span class="stp"><button type="button" data-step="${id}" data-d="-1" aria-label="Azalt">${icon('minus')}</button><b>${q}</b><button type="button" data-step="${id}" data-d="1" aria-label="Artır" ${q >= Math.min(999, stock) ? 'disabled' : ''}>${icon('plus')}</button></span>` : `<button class="add" data-add="${id}">${icon('cart')}<span>Səbətə at</span></button>`; };
+const ctl = (p) => `<div class="cc" data-cc="${p.id}" data-stock="${p.stock}">${ctlIn(p.id, p.stock)}</div>`;
+const syncCtl = () => document.querySelectorAll('[data-cc]').forEach((e) => { const v = inCart(+e.dataset.cc); if (e.dataset.q !== String(v)) { e.dataset.q = v; e.innerHTML = ctlIn(+e.dataset.cc, +e.dataset.stock); } });
+const saveCart = () => { syncCtl(); try { localStorage.setItem('em_cart', JSON.stringify(S.cart)); localStorage.setItem('em_pickup', JSON.stringify(S.pickup)); } catch {} renderNav(); };
 // the order page needs the buyer's phone as proof; it stays in this tab, never in the address (addresses reach statistics and history)
 const openOrder = (number, phone) => { S.lastOrder[number] = phone; try { sessionStorage.setItem('em_orders', JSON.stringify(S.lastOrder)); } catch {} go('/order/' + number); };
 const savePx = () => { try { localStorage.setItem('em_px', JSON.stringify(S.px)); } catch {} };
@@ -194,7 +200,7 @@ async function loadMe() { S.me = await api('GET', '/me').catch(() => ({ user: nu
 
 /* ---------------------------------------------------------------- router */
 let current = '/';
-function go(path, src) { current = path; if (location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => route().then(() => window.scrollTo(0, 0)), src); }
+function go(path, src) { current = path; closeMenus(); if (!EMBED && location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => route().then(() => window.scrollTo(0, 0)), src); }
 window.lmGo = go;
 function transition(update, src) {
   if (!document.startViewTransition || RM.matches || S.v3d) return update(); // a live WebGL canvas can stall the page snapshot
@@ -204,11 +210,33 @@ function transition(update, src) {
 }
 window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => route()); });
 document.addEventListener('click', (e) => {
-  const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); add.classList.add('done'); setTimeout(() => add.classList.remove('done'), 900); return; }
+  const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); return; }
+  const step = e.target.closest('[data-step]'); if (step) { e.preventDefault(); const id = +step.dataset.step, it = S.cart.find((i) => i.productId === id); if (it) { const n = it.qty + +step.dataset.d; if (n < 1) S.cart = S.cart.filter((i) => i !== it); else it.qty = clampQty(n); saveCart(); } return; }
   const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); if (a.closest('#facets.open')) S.keepSheet = true; go(a.dataset.go, a); }
   else { const l = e.target.closest('a[href^="/"]'); if (l && !l.target && !l.hasAttribute('download') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !/\.\w+$/.test(l.pathname)) { e.preventDefault(); go(l.pathname + l.search, l); } }
 });
-$('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); go('/s?q=' + encodeURIComponent($('#q').value.trim())); });
+$('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); closeMenus(); go('/s?q=' + encodeURIComponent($('#q').value.trim())); });
+/* category menu and search suggestions */
+function closeMenus() { const m = $('#mega'), g = $('#sugg'); if (m && !m.hidden) { m.hidden = true; $('.catbtn').setAttribute('aria-expanded', 'false'); document.body.classList.remove('menu-on'); } if (g) g.hidden = true; }
+function openMega() {
+  const m = $('#mega'); if (!m || !S.cats.length) return go('/s');
+  if (!m.hidden) return closeMenus();
+  closeMenus(); m.innerHTML = `<div class="wrap">${S.cats.map((c) => `<a href="/c/${c.slug}" data-go="/c/${c.slug}">${icon(c.icon)}<span><b>${h(c.name)}</b><small>${(MENU[c.icon] || []).join(', ')}</small></span></a>`).join('')}</div>`;
+  m.hidden = false; $('.catbtn').setAttribute('aria-expanded', 'true'); document.body.classList.add('menu-on');
+}
+const MENU = { cable: ['VVG-ng', 'NYM', 'PVS'], breaker: ['Avtomat açar', 'UZO', 'Paylayıcı qutu'], socket: ['Rozetka', 'Açar', 'IP44'], bulb: ['E27', 'E14', 'GU10', 'LED panel'], drill: ['Drel', 'Perforator', 'Bolqarka'], meter: ['Multimetr', 'Ampermetr'], solar: ['Panel', 'İnvertor', 'Akkumulyator'], box: ['Montaj qutusu', 'Boru', 'Klemma'] };
+$('.catbtn').addEventListener('click', (e) => { if (!mm('(min-width:960px)').matches) return; e.preventDefault(); e.stopPropagation(); openMega(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#mega,.catbtn,.search')) closeMenus(); });
+{ let t = 0, seq = 0; const q = $('#q'), g = $('#sugg');
+  const run = async () => { const v = q.value.trim(), my = ++seq; if (v.length < 2) { g.hidden = true; return; }
+    const d = await api('GET', '/catalog/products' + qs({ q: v })).catch(() => null); if (!d || my !== seq || document.activeElement !== q) return;
+    const by = {}; d.items.forEach((p) => { (by[p.category_slug] = by[p.category_slug] || [p.category_name, 0])[1]++; });
+    g.innerHTML = d.total ? `${d.items.slice(0, 5).map((p) => `<a href="${ppath(p)}" data-go="${ppath(p)}">${thumb(p)}<span><b>${h(p.title)}</b><small>${specChips(p).map((x) => `<i>${h(x)}</i>`).join('')}</small></span><span class="price">${azn(p.price_qepik)}</span></a>`).join('')}
+      <div class="sgf">${Object.entries(by).slice(0, 3).map(([s, [n, c]]) => `<a class="chip" href="/c/${s}?q=${encodeURIComponent(v)}" data-go="/c/${s}?q=${encodeURIComponent(v)}"><span>${h(n)}</span> <span class="cnt">${c}</span></a>`).join('')}<a class="allr" href="/s?q=${encodeURIComponent(v)}" data-go="/s?q=${encodeURIComponent(v)}">Bütün nəticələr (${d.total})</a></div>`
+      : '<p class="muted">Heç nə tapılmadı. Ölçünü və ya brendi yazın, məsələn: avtomat 16A.</p>';
+    g.hidden = false; };
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 160); }); q.addEventListener('focus', () => { if (q.value.trim().length > 1) run(); }); }
 const ROUTES = [];
 const on = (pattern, fn) => ROUTES.push([new RegExp('^' + pattern.replace(/:(\w+)/g, '([^/?]+)') + '(?:\\?.*)?$'), fn]);
 const SKELETON = '<div class="sk" style="width:40%;height:34px"></div><div class="sk" style="width:65%"></div><div class="sk-grid" style="margin-top:18px"><i></i><i></i><i></i><i></i></div>';
@@ -225,6 +253,7 @@ function setMeta(title, desc = DEF_DESC, path = current) {
 const PUBLIC_PATH = /^\/(?:$|(?:s|sell|about|delivery|returns|contact|offer|privacy)$|(?:c|p|store)\/)/;
 const robots = (ok) => { meta('robots').content = ok ? 'index,follow' : 'noindex'; };
 async function route() {
+  document.body.dataset.page = current.split(/[/?]/)[1] || 'home';
   S.metaSet = false; robots(PUBLIC_PATH.test(current.split('?')[0]));
   const q = Object.fromEntries(new URLSearchParams(current.split('?')[1] || ''));
   if (S.v3d) { S.v3d.dispose(); S.v3d = null; } document.body.classList.remove('v3d-lock');
@@ -301,12 +330,21 @@ const cartKnown = () => S.cart.every((i) => S.px[i.productId]);
 // one span per sentence, so each sentence can be translated on its own
 const sentences = (t) => String(t || '').split(/(?<=[.!?])\s+/).map((x) => `<span>${h(x)}</span>`).join(' ');
 const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const sp = specChips(p); return `<article class="prod"><div class="pimg">${d ? `<span class="disc">−${d}%</span>` : ''}${v3 ? `<span class="chip3d" title="360° baxış var">${ic('cube')}360°</span>` : ''}${thumb(p)}</div>
-  <div class="pbody">${sp.length ? `<div class="spch">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}<a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a>
-  <div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
-  <a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>
-  <span class="meta">${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}<span class="sk7">${stockMeta(p)}</span></span>
-  <button class="add" data-add="${p.id}" ${p.stock > 0 ? '' : 'disabled'} aria-label="Səbətə at: ${h(p.title)}">${icon('cart')}<span>${p.stock > 0 ? 'Səbətə at' : 'Bitib'}</span></button></div></article>`; };
+  <div class="pbody"><div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
+  <a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a>
+  ${sp.length ? `<div class="sline">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}
+  <span class="meta"><a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}</span>
+  ${p.stock > 0 && p.stock <= 5 ? `<span class="low">${stockMeta(p)}</span>` : ''}${ctl(p)}</div></article>`; };
 const grid = (items) => `<div class="grid">${items.map(card).join('')}</div>`;
+// list view: the technical values stand in columns, so sizes compare line by line
+function rows(items, defs) {
+  const cols = (defs || []).filter((a) => SPEC[a.key] && items.some((p) => p.attrs && p.attrs[a.key] != null && p.attrs[a.key] !== '')).slice(0, 4);
+  return `<div class="rows" style="--n:${cols.length || 1}"><div class="rh" aria-hidden="true"><span></span><span>Məhsul</span>${cols.length ? cols.map((c) => `<span>${h(c.label)}</span>`).join('') : '<span>Göstəricilər</span>'}<span class="r">Qiymət</span><span></span></div>
+  ${items.map((p) => { remember(p); const d = off(p), a = p.attrs || {}; return `<article class="prod rw">${thumb(p)}<div class="rn"><a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a><span class="meta"><span>${h(p.brand_name || '')}</span><a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a></span></div>
+    ${cols.length ? cols.map((c) => `<span class="rv" data-l="${h(c.label)}">${a[c.key] != null && a[c.key] !== '' ? h(SPEC[c.key](a[c.key]) || '–') : '–'}</span>`).join('') : `<span class="rv sline">${specChips(p).map((s) => `<span>${h(s)}</span>`).join('')}</span>`}
+    <div class="rp"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>${ctl(p)}</article>`; }).join('')}</div>`;
+}
+const viewMode = () => { try { return localStorage.getItem('em_view' + (EMBED ? DIR : '')) || (DIR === 'b' ? 'list' : 'grid'); } catch { return DIR === 'b' ? 'list' : 'grid'; } };
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Yol"><a href="/" data-go="/">Ana səhifə</a>${parts.map(([l, p]) => '<span class="sep" aria-hidden="true">/</span>' + (p ? `<a href="${p}" data-go="${p}">${h(l)}</a>` : `<span>${h(l)}</span>`)).join('')}</nav>`;
 const stars = (r) => `<span class="stars" aria-label="Reytinq ${r.toFixed(1)}">${icon('star')} ${r.toFixed(1)}</span>`;
 /* ---------------------------------------------------------------- storefront */
@@ -320,23 +358,29 @@ on('/', async () => {
   const withPic = (list) => [...list].sort((a, b) => (photo(b.title) ? 1 : 0) - (photo(a.title) ? 1 : 0));
   const load = (ico) => cat(ico).slug ? api('GET', '/catalog/products' + qs({ category: cat(ico).slug })).then((r) => withPic(r.items)).catch(() => []) : Promise.resolve([]);
   const [sol, met, drl] = await Promise.all([load('solar'), load('meter'), load('drill')]);
-  const maxOff = Math.max(0, ...d.featured.map(off));
-  const mini = (p) => { remember(p); return lnk(ppath(p), 'mini', `${thumb(p)}<span class="mi"><b>${h(p.title)}</b><span class="spch">${specChips(p, 2).map((s) => `<span>${h(s)}</span>`).join('')}</span><span class="price">${azn(p.price_qepik)}</span></span>`); };
-  const panel = (ico, eyebrow, title, text, path, items, dark) => `<section class="panel7${dark ? ' dark' : ''}"><div class="ph"><div><span class="eyebrow">${icon(ico)}${h(eyebrow)}</span><h3>${h(title)}</h3><p>${h(text)}</p></div>${lnk(path, 'more', 'Hamısı ' + ic('arrow'))}</div><div class="minis">${items.map(mini).join('')}</div></section>`;
-  const perk = (i, t, s) => `<div class="perk7"><span class="pi">${ic(i)}</span><span><b>${t}</b><small>${s}</small></span></div>`;
-  view.innerHTML = `<section class="hero7"><div class="hcopy"><span class="hpill">${icon('moon')}Azərbaycanın elektrik bazarı</span>
-      <h1>Layihəni işıqlandır, <em>bütün elektrik malları bir məkanda</em></h1>
-      <p>Kabeldən avtomata, LED-dən günəş panelinə. ${d.sellers.length} yoxlanmış mağazadan ${total} məhsul, bir səbətlə.</p>
-      <div class="actions">${lnk('/s', 'btn buy lg', 'Kataloqa bax ' + ic('arrow'))}${lnk(to('solar'), 'btn night lg', icon('solar') + ' Günəş enerjisi')}</div></div>
-    <div class="hpic">${scene('hero-light', '(min-width:960px) 46vw, 100vw', true) || pic('LED lampa Philips 9 W 3000K E27', '', true)}</div></section>
-  <div class="perks7">${perk('shield', 'Yoxlanmış satıcılar', 'VÖEN və sənədlə təsdiq')}${perk('cart', 'Bir səbət', 'Bir neçə mağazadan birlikdə')}${perk('card', 'Kart və ya nağd', 'Qapıda ödəniş də var')}${perk('truck', 'Çatdırılma və ya özün götür', 'Hər mağaza öz şərti ilə')}</div>
-  <div class="sec"><h2>Əsas kateqoriyalar</h2>${lnk('/s', '', `Bütün ${d.categories.length} kateqoriya ${ic('arrow')}`)}</div>
-  <div class="cats7">${d.categories.map((c) => lnk('/c/' + c.slug, 'cat7', `<span class="cimg" style="--tint:${tint(c.icon)}">${pic(CAT_PHOTO[c.icon] || '') || categoryArt(c.icon)}</span><span class="ct"><b>${h(c.name)}</b><small>${c.count} məhsul</small></span>`)).join('')}</div>
-  <div class="sec"><div class="sh"><h2>Günün top təklifləri</h2>${maxOff ? `<span class="pill7 amber">−${maxOff}%-dək endirim</span>` : ''}</div>${lnk('/s', '', 'Hamısı ' + ic('arrow'))}</div>${grid(d.featured)}
-  <div class="duo7">${panel('solar', 'Günəş enerjisi', 'Evinə günəş enerjisi', 'Panellər, invertorlar və akkumulyatorlar rəsmi zəmanətlə.', to('solar'), sol.slice(0, 2), true)}
-    ${panel('meter', 'Peşəkarlar üçün', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri, bir neçə mağazadan.', to('meter'), [...met.slice(0, 1), ...drl.slice(0, 1)])}</div>
-  <div class="sec"><h2>Təsdiqlənmiş tərəfdaş satıcılar</h2>${lnk('/sell', '', 'Satıcı ol ' + ic('arrow'))}</div>
-  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}`)).join('')}</div>`;
+  const mini = (p) => { remember(p); return lnk(ppath(p), 'mini', `${thumb(p)}<span class="mi"><b>${h(p.title)}</b><span class="price">${azn(p.price_qepik)}</span></span>`); };
+  const [brk, cab, blb, sck] = await Promise.all(['breaker', 'cable', 'bulb', 'socket'].map((k) => cat(k).slug ? api('GET', '/catalog/products' + qs({ category: cat(k).slug })).catch(() => null) : null));
+  const FIND = [['breaker', brk, 'current', 'Avtomat', 'Neçə amper?'], ['cable', cab, 'section', 'Kabel', 'Hansı en kəsiyi?'], ['bulb', blb, 'base', 'Lampa', 'Hansı patron?'], ['socket', sck, 'color', 'Rozetka və açar', 'Hansı rəng?']]
+    .map(([k, r, key, label, ask]) => { const f = r && r.facets.find((x) => x.key === key); return f && { k, label, ask, slug: cat(k).slug, vals: f.values.filter((v) => v.value !== 'Yoxdur').map((v) => [SPEC[key] ? SPEC[key](v.value) : v.value, `/c/${cat(k).slug}?${f.param}=${encodeURIComponent(v.value)}`, v.count]) }; }).filter(Boolean);
+  const finder = `<section class="find" aria-label="Ölçüyə görə tap"><div class="ftabs" role="tablist">${FIND.map((f, i) => `<button type="button" role="tab" data-f="${i}" aria-selected="${i === 0}">${icon(f.k)}<span>${f.label}</span></button>`).join('')}</div>
+    ${FIND.map((f, i) => `<div class="fpane" role="tabpanel" data-p="${i}" ${i ? 'hidden' : ''}><b>${f.ask}</b><div class="fv">${f.vals.map(([l, p, n]) => lnk(p, 'fz', `${h(l)}<small>${n}</small>`)).join('')}</div></div>`).join('')}</section>`;
+  const POS = { cable: '78% 30%', breaker: '45% 22%', socket: '97% 50%', bulb: '50% 78%', drill: '55% 30%', meter: '30% 40%', solar: '50% 50%', box: '50% 58%' }, ZOOM = { socket: 2.1, box: 1.7, breaker: 1.15 };
+  const tile = (c) => { const im = scene(CAT_SCENE[c.icon], '(min-width:960px) 160px, 46vw'); return lnk('/c/' + c.slug, 'ctile', `<span class="cph" style="--pos:${POS[c.icon] || '50% 50%'};--z:${ZOOM[c.icon] || 1}">${im || pic(CAT_PHOTO[c.icon] || '')}</span><b>${h(c.name)}</b><small>${c.count} məhsul</small>`); };
+  const band = (sc, title, text, path, btn, items, cls = '') => `<section class="band ${cls}">${scene(sc, '(min-width:960px) 620px, 100vw')}<div class="bt"><h2>${h(title)}</h2><p>${h(text)}</p>${lnk(path, 'btn light', btn)}</div>${items.length ? `<div class="bi">${items.map(mini).join('')}</div>` : ''}</section>`;
+  const perks = `<ul class="pline"><li>${ic('shield')}VÖEN-i yoxlanmış mağazalar</li><li>${ic('cart')}Bir neçə mağaza, bir səbət</li><li>${ic('card')}Kart və ya qapıda nağd</li><li>${ic('truck')}Çatdırılma və ya özün götür</li></ul>`;
+  const secH = (t, path, l) => `<div class="sec"><h2>${t}</h2>${lnk(path, '', l + ' ' + ic('arrow'))}</div>`;
+  const tail = `<section class="sellin">${scene('sell-hero', '(min-width:960px) 50vw, 100vw')}<div><h2>Elektrik malları satırsan?</h2><p>Mağazanı aç, məhsullarını yerləşdir, sifarişləri bir paneldən idarə et. Komissiya yalnız satışdan tutulur.</p>${lnk('/sell', 'btn buy', 'Mağaza aç')}</div></section>
+    ${secH('Mağazalar', '/s', 'Bütün məhsullar')}<div class="stores">${d.sellers.map((s) => lnk('/store/' + s.slug, 'sto', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}`)).join('')}</div>`;
+  view.innerHTML = DIR === 'b' ? `<section class="work"><nav class="rail" aria-label="Kateqoriyalar">${d.categories.map((c) => lnk('/c/' + c.slug, '', `${icon(c.icon)}<span>${h(c.name)}</span><small>${c.count}</small>`)).join('')}</nav>
+      <div class="wmain"><h1>Ölçünü seç, malı tap</h1><p class="lead">${d.sellers.length} yoxlanmış mağazadan ${total} məhsul, qiymət və stok yan-yana.</p>${finder}</div>
+      ${lnk(to('solar'), 'wpro', `${scene('hero-solar', '320px')}<span><b>Günəş enerjisi</b><small>Panel, invertor, akkumulyator</small></span>`)}</section>${perks}
+    ${secH('Endirimdə olanlar', '/s', 'Hamısı')}${rows(d.featured, null)}
+    <div class="two">${band('hero-pro', 'Ustanın alətləri', 'Drel, perforator və ölçü cihazları.', to('drill'), 'Alətlərə bax', [...drl.slice(0, 1), ...met.slice(0, 1)])}${band('promo-light', 'İşıqlandırma', 'Lampa, panel və projektorlar.', to('bulb'), 'İşıqlara bax', withPic(blb ? blb.items : []).slice(0, 2))}</div>${tail}`
+  : `<section class="hero12">${scene('hero-light', '100vw', true) || pic('LED lampa Philips 9 W 3000K E27', '', true)}<div class="ht"><h1>Layihəni işıqlandır</h1><p>Kabeldən günəş panelinə qədər ${total} məhsul, ${d.sellers.length} yoxlanmış mağaza, bir səbət.</p></div>${finder}</section>${perks}
+    ${secH('Kateqoriyalar', '/s', 'Bütün məhsullar')}<div class="ctiles">${d.categories.map(tile).join('')}</div>
+    ${secH('Endirimdə olanlar', '/s', 'Hamısı')}${grid(d.featured)}
+    <div class="two">${band('hero-solar', 'Evinə günəş enerjisi', 'Panel, invertor və akkumulyator rəsmi zəmanətlə.', to('solar'), 'Günəş enerjisinə bax', sol.slice(0, 2))}${band('cat-meter', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri.', to('meter'), 'Alətlərə bax', [...met.slice(0, 1), ...drl.slice(0, 1)])}</div>${tail}`;
+  view.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { view.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-selected', String(x === b))); view.querySelectorAll('[data-p]').forEach((x) => (x.hidden = x.dataset.p !== b.dataset.f)); }));
 });
 const catHead = (c, n) => { const k = CAT_SCENE[c.icon]; return `<div class="chead${SCENES[k] ? '' : ' nophoto'}" style="--tint:${tint(c.icon)}">${scene(k, '100vw', true) || `<span class="fbimg">${pic(CAT_PHOTO[c.icon] || '', '', true)}</span>`}<div class="cap"><span class="eyebrow">Kateqoriya</span><h1>${h(c.name)}</h1><p>${n} məhsul, bir neçə yoxlanmış mağazadan</p></div></div>`; };
 async function listing(q, { category, seller, title }) {
@@ -360,23 +404,29 @@ async function listing(q, { category, seller, title }) {
   const chipF = (f) => f.key !== 'brand' && f.key !== 'seller_name' && f.values.length <= 14;
   const fvals = (f) => chipF(f) ? `<div class="fchips">${f.values.map((v) => `<a class="fchip${v.selected ? ' on' : ''}" href="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" data-go="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" aria-pressed="${v.selected}">${h(fmtVal(f, v.value))}<span class="cnt">${v.count}</span></a>`).join('')}</div>`
     : `<div class="vals">${f.values.map((v) => `<label class="check"><input type="checkbox" data-go="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" ${v.selected ? 'checked' : ''}> ${h(fmtVal(f, v.value))} <span class="cnt">${v.count}</span></label>`).join('')}</div>`;
+  const vm = viewMode(), draw = (items) => (vm === 'list' ? rows(items, d.category && d.category.attributes) : grid(items));
+  const QUICK = ['current', 'section', 'base', 'color', 'voltage', 'power', 'device', 'type'], quick = QUICK.map((k) => d.facets.find((f) => f.key === k && f.values.length > 1 && f.values.length <= 14)).find(Boolean) || d.facets.find((f) => f.key !== 'seller_name' && f.values.length > 1);
+  const qchips = quick ? `<div class="quick" role="group" aria-label="${h(quick.label)}"><span class="qk">${h(quick.label)}</span>${quick.values.slice(0, 14).map((v) => { const p = self({ [quick.param]: sel(quick.param, v.value).join(',') }); return `<a class="fchip${v.selected ? ' on' : ''}" href="${h(p)}" data-go="${h(p)}">${h(fmtVal(quick, v.value))}</a>`; }).join('')}</div>` : '';
   view.innerHTML = `${crumbs([heading])}${storeHead}
   <div class="lhead7"><a class="back" href="/s" data-go="${category || seller ? '/s' : '/'}" aria-label="Geri">${icon('back')}</a><h1>${h(heading)} <span class="cnt">(${d.total} məhsul)</span></h1>
-    <label class="sortl">Sırala:<select id="sort" aria-label="Sıralama">${sortOpts}</select></label></div>
+    <label class="sortl">Sırala:<select id="sort" aria-label="Sıralama">${sortOpts}</select></label>
+    <span class="vm" role="group" aria-label="Görünüş"><button type="button" data-vm="grid" aria-pressed="${vm === 'grid'}" aria-label="Şəkilli">${icon('grid')}</button><button type="button" data-vm="list" aria-pressed="${vm === 'list'}" aria-label="Cədvəl">${icon('list')}</button></span></div>${qchips}
   <div class="mtools"><button class="btn night" id="fopen">${icon('filter')} Filtrlər${active.length ? ` (${active.length})` : ''}</button><select id="sort2" aria-label="Sıralama">${sortOpts}</select></div>
   <div class="layout"><div class="scrim" id="scrim"></div><aside class="facets" id="facets" aria-label="Filtrlər"><div class="sheet-head"><b>Texniki filtrlər</b>${active.length ? `<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Təmizlə</a>` : ''}<button class="btn ghost sm" id="fclose" aria-label="Bağla">${icon('x')}</button></div>
     <div class="fgrp"><h4>Qiymət, ₼</h4><form id="pf"><span class="row2"><input name="min" inputmode="decimal" placeholder="Min" aria-label="Minimum qiymət" value="${h(q.min || '')}"><input name="max" inputmode="decimal" placeholder="Maks" aria-label="Maksimum qiymət" value="${h(q.max || '')}"></span>
-    <label class="check"><input type="checkbox" name="instock" ${q.instock ? 'checked' : ''}> Yalnız stokda olanlar</label><button class="btn sm soft block">Tətbiq et</button></form></div>
-    ${d.facets.map((f) => `<div class="fgrp"><h4>${h(f.label)}${f.unit ? ', ' + h(f.unit) : ''}</h4>${fvals(f)}</div>`).join('')}
+    <label class="check"><input type="checkbox" name="instock" ${q.instock ? 'checked' : ''}> Yalnız stokda olanlar</label><button class="btn sm soft block pgo">Tətbiq et</button></form></div>
+    ${d.facets.map((f, i) => `<details class="fgrp" ${i < 4 || f.values.some((v) => v.selected) ? 'open' : ''}><summary>${h(f.label)}${f.unit ? ', ' + h(f.unit) : ''}</summary>${fvals(f)}</details>`).join('')}
     <div class="fdone"><button class="btn buy block" id="fdone">${d.total} məhsulu göstər</button></div>
   </aside><section>
     ${active.length ? `<div class="chips act7">${active.map(([l, p]) => `<a class="chip on" href="${h(p)}" data-go="${h(p)}" aria-label="Filtri götür: ${h(l)}">${h(l)} ${icon('x', 'x')}</a>`).join('')}<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Hamısını təmizlə</a></div>` : ''}
-    ${d.items.length ? grid(d.items) + (d.items.length < d.total ? '<div class="actions" style="justify-content:center"><button type="button" class="btn soft" id="more">Daha çox göstər</button></div>' : '') : empty('search', 'Heç nə tapılmadı', 'Bir neçə filtri götürün və ya başqa sözlə axtarın. Rus dilində və səhvlə yazılan sözləri də tanıyırıq.', active.length ? `<a class="btn soft" href="${h(clearAll)}" data-go="${h(clearAll)}">Filtrləri təmizlə</a>` : '')}</section></div>`;
+    ${d.items.length ? `<div id="items">${draw(d.items)}</div>` + (d.items.length < d.total ? '<div class="actions" style="justify-content:center"><button type="button" class="btn soft" id="more">Daha çox göstər</button></div>' : '') : empty('search', 'Heç nə tapılmadı', 'Bir neçə filtri götürün və ya başqa sözlə axtarın. Rus dilində və səhvlə yazılan sözləri də tanıyırıq.', active.length ? `<a class="btn soft" href="${h(clearAll)}" data-go="${h(clearAll)}">Filtrləri təmizlə</a>` : '')}</section></div>`;
   const sheet = (open) => { $('#facets').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); document.body.classList.toggle('sheet-lock', open); };
   if (S.keepSheet && mm('(max-width:959px)').matches) { S.keepSheet = false; const f = $('#facets'); f.style.transition = 'none'; sheet(true); void f.offsetWidth; f.style.transition = ''; } else S.keepSheet = false;
   $('#fopen').onclick = () => sheet(true); $('#fclose').onclick = () => sheet(false); $('#scrim').onclick = () => sheet(false); $('#fdone').onclick = () => sheet(false);
   const more = $('#more'); let shown = d.items.length;
-  if (more) more.onclick = async () => { more.disabled = true; const r = await api('GET', '/catalog/products' + qs({ ...params, limit: shown + 120 })); shown = r.items.length; view.querySelector('.layout .grid').innerHTML = r.items.map(card).join(''); more.disabled = false; if (shown >= r.total) more.remove(); };
+  if (more) more.onclick = async () => { more.disabled = true; const r = await api('GET', '/catalog/products' + qs({ ...params, limit: shown + 120 })); shown = r.items.length; $('#items').innerHTML = draw(r.items); more.disabled = false; if (shown >= r.total) more.remove(); };
+  view.querySelectorAll('[data-vm]').forEach((b) => (b.onclick = () => { try { localStorage.setItem('em_view' + (EMBED ? DIR : ''), b.dataset.vm); } catch {} route(); }));
+  $('#pf').onchange = () => $('#pf').requestSubmit();
   $('#sort').onchange = $('#sort2').onchange = (e) => go(self({ sort: e.target.value }));
   $('#pf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); if ($('#facets').classList.contains('open')) S.keepSheet = true; go(self({ min: f.get('min'), max: f.get('max'), instock: f.get('instock') ? 1 : '' })); };
 }
@@ -390,26 +440,22 @@ on('/p/:id', async (q, id) => {
   const val = (s) => s.type === 'bool' ? (s.value ? 'Bəli' : 'Xeyr') : h(s.value) + (s.unit ? ' ' + h(s.unit) : '');
   const d = off(p); const v3 = can3d(p);
   const dlv = seller.delivery_fee_qepik ? `Çatdırılma ${azn(seller.delivery_fee_qepik)}${seller.free_delivery_from_qepik ? `, ${azn(seller.free_delivery_from_qepik)}-dan pulsuz` : ''}` : 'Pulsuz çatdırılma';
+  const left = seller.free_delivery_from_qepik ? `${azn(seller.free_delivery_from_qepik)}-dan pulsuz` : '';
   view.innerHTML = `${crumbs([p.category_name, '/c/' + p.category_slug], [p.brand_name])}
-  <div class="pp7"><div class="gcol"><div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div>
-    <div class="gthumbs"><button type="button" class="gt on" data-gt="photo" aria-label="Şəkil">${thumb(p)}<span>Şəkil</span></button>${v3 ? `<button type="button" class="gt" data-gt="3d" aria-label="360° görünüş"><span class="gi">${ic('cube')}</span><span>360° görünüş</span></button>` : ''}
-      <div class="gt info"><span class="gi">${ic('shield')}</span><span>${p.warranty_months} ay zəmanət</span></div><div class="gt info"><span class="gi">${ic('truck')}</span><span>${seller.delivery_fee_qepik ? 'Mağazadan çatdırılma' : 'Pulsuz çatdırılma'}</span></div></div></div>
-   <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${stars(seller.rating)}</div><h1>${h(p.title)}</h1>
-    ${specs.length ? `<div class="spills">${specs.slice(0, 4).map((s) => `<span>${h(s.label)}: <b>${val(s)}</b></span>`).join('')}</div>` : ''}
-    <div class="pricebox"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span><span class="save">−${azn(p.compare_at_qepik - p.price_qepik)}</span>` : ''}<div class="vat">ƏDV daxil, ${p.warranty_months} ay rəsmi zəmanət${p.part_number ? `, part: <span class="mono">${h(p.part_number)}</span>` : ''}</div></div>
-    ${p.stock > 0 ? `<div class="qcard"><span class="ql">Say</span><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><span class="st ${p.stock <= 5 ? 'warn' : 'ok'}">Stokda: ${p.stock} ədəd</span></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}
-    <div class="offers"><div class="oh"><b>Satıcı təklifi</b><span class="muted">1 təklif</span></div>
-      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(seller.rating)}</span><span class="osm muted">${dlv}</span></span></a>
-        <div class="op"><span class="price">${azn(p.price_qepik)}</span>${p.stock > 0 ? `<button class="btn buy" id="add">${icon('cart')} Səbətə at</button>` : ''}</div></div>
-      <ul class="oterms">${seller.pickup_address ? `<li>${ic('store')}<span>Özün götür: <b>${h(seller.pickup_address)}</b></span></li>` : ''}${seller.return_policy ? `<li>${ic('shield')}<span>${h(seller.return_policy)}</span></li>` : ''}</ul></div></div></div>
-  <div class="pp7b"><section class="card"><h2>Texniki xüsusiyyətlər</h2><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
-      <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></section>
-    <section class="card"><h2>Təsvir</h2><p class="desc">${sentences(p.description)}</p></section></div>
-  ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${grid(similar.slice(0, 4))}` : ''}
-  ${p.stock > 0 ? `<div class="buybar hide" id="buybar"><span class="price">${azn(p.price_qepik)}</span><button class="btn buy" id="add2">${icon('cart')} Səbətə at</button></div><div class="buybar-gap"></div>` : ''}`;
+  <div class="pp12"><div class="gcol"><div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div></div>
+   <div class="pinfo"><h1>${h(p.title)}</h1><div class="pmeta"><a href="/s?brand=${encodeURIComponent(p.brand_name)}" data-go="/s?brand=${encodeURIComponent(p.brand_name)}">${h(p.brand_name)}</a><span class="mono">${h(p.part_number || p.sku)}</span></div>
+    ${specs.length ? `<dl class="keys">${specs.filter((s) => s.type !== 'bool').slice(0, 6).map((s) => `<div><dt>${h(s.label)}</dt><dd>${val(s)}</dd></div>`).join('')}</dl>` : ''}
+    <p class="desc">${sentences(p.description)}</p>
+    <details class="allsp" open><summary>Bütün göstəricilər</summary><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
+      <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr><tr><th scope="row">SKU</th><td class="mono">${h(p.sku)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></details></div>
+   <aside class="buy12"><div class="bp"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>${d ? `<p class="save">${azn(p.compare_at_qepik - p.price_qepik)} qənaət edirsən</p>` : ''}
+    ${p.stock > 0 ? `<p class="stk ${p.stock <= 5 ? 'warn' : ''}"><i class="dot${p.stock <= 5 ? ' low' : ''}"></i>Stokda: ${p.stock} ədəd</p><div class="bq"><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><button class="btn buy" id="add">Səbətə at</button></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}
+    <ul class="terms"><li>${ic('truck')}<span><b>${seller.delivery_fee_qepik ? `Çatdırılma ${azn(seller.delivery_fee_qepik)}` : 'Pulsuz çatdırılma'}</b>${seller.delivery_fee_qepik && left ? `<small>${left}</small>` : ''}</span></li>${seller.pickup_address ? `<li>${ic('store')}<span><b>Özün götür, pulsuz</b><small>${h(seller.pickup_address)}</small></span></li>` : ''}<li>${ic('shield')}<span><b>${p.warranty_months} ay zəmanət</b>${seller.return_policy ? `<small>${h(seller.return_policy)}</small>` : ''}</span></li></ul>
+    <a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(seller.rating)}</a></aside></div>
+  ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${DIR === 'b' ? rows(similar.slice(0, 5), null) : grid(similar.slice(0, 5))}` : ''}
+  ${p.stock > 0 ? `<div class="buybar" id="buybar"><span class="bbp"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</span><button class="btn buy" id="add2">Səbətə at</button></div><div class="buybar-gap"></div>` : ''}`;
   const n = $('#qn');
-  if (n) { const qty = () => Math.max(1, Math.min(p.stock, parseInt(n.value) || 1)); $('#qm').onclick = () => (n.value = Math.max(1, +n.value - 1)); $('#qp').onclick = () => (n.value = Math.min(p.stock, +n.value + 1)); $('#add').onclick = () => addToCart(p.id, qty(), $('.gallery')); $('#add2').onclick = () => addToCart(p.id, qty(), $('.gallery'));
-    if ('IntersectionObserver' in window) { const bb = $('#buybar'); new IntersectionObserver(([e]) => bb.classList.toggle('hide', e.isIntersecting || e.boundingClientRect.top > 0)).observe($('#add')); } else $('#buybar').classList.remove('hide'); }
+  if (n) { const qty = () => Math.max(1, Math.min(p.stock, parseInt(n.value) || 1)); $('#qm').onclick = () => (n.value = Math.max(1, +n.value - 1)); $('#qp').onclick = () => (n.value = Math.min(p.stock, +n.value + 1)); $('#add').onclick = () => addToCart(p.id, qty(), $('.gallery')); $('#add2').onclick = () => addToCart(p.id, qty(), $('.gallery'));  }
   const sync = () => { const m = $('.gallery').classList.contains('is3d') ? '3d' : 'photo'; view.querySelectorAll('.gt[data-gt]').forEach((b) => b.classList.toggle('on', b.dataset.gt === m)); };
   view.querySelectorAll('.gt[data-gt]').forEach((b) => (b.onclick = () => { const t = $(`.gview [data-v="${b.dataset.gt}"]`); if (t) t.click(); setTimeout(sync, 0); }));
   const gv = $('.gview'); if (gv) gv.addEventListener('click', () => setTimeout(sync, 0));
@@ -432,6 +478,7 @@ on('/cart', async () => {
       <div class="small muted">${h(l.brand_name || '')}${l.brand_name ? ', ' : ''}${azn(l.unit_price_qepik)} / əd${prob[l.productId] ? `, <b style="color:var(--bad)">stokda ${l.stock}</b>` : ''}</div>
       <div class="ctl"><span class="qty"><button data-q="${l.productId}" data-d="-1" aria-label="Azalt" ${l.qty <= 1 ? 'disabled' : ''}>${icon('minus')}</button><input value="${l.qty}" readonly aria-label="Say"><button data-q="${l.productId}" data-d="1" aria-label="Artır">${icon('plus')}</button></span>
       <b class="lp">${azn(l.line_qepik)}</b></div></div></div>`).join('')}
+    ${g.delivery_method === 'delivery' && g.delivery_fee_qepik && g.seller.free_delivery_from_qepik > g.subtotal_qepik ? `<div class="freeb"><span>Pulsuz çatdırılmaya ${azn(g.seller.free_delivery_from_qepik - g.subtotal_qepik)} qalıb</span><i style="--w:${Math.round((g.subtotal_qepik / g.seller.free_delivery_from_qepik) * 100)}%"></i></div>` : ''}
     ${g.seller.pickup_address ? `<label class="opt"><input type="checkbox" data-pk="${g.seller.id}" ${g.delivery_method === 'pickup' ? 'checked' : ''}>${icon('store')}<span><b>Mağazadan özüm götürəcəyəm</b><small>${h(g.seller.pickup_address)}, pulsuz</small></span></label>` : ''}
     <div class="gsum"><span>Mağaza üzrə${g.delivery_method === 'delivery' && g.delivery_fee_qepik && g.seller.free_delivery_from_qepik ? ` <span class="muted">(${azn(g.seller.free_delivery_from_qepik)}-dan çatdırılma pulsuz)</span>` : ''}</span><b>${azn(g.subtotal_qepik)}</b></div></section>`).join('')}
   ${d.problems.filter((x) => x.problem === 'unavailable').map((x) => `<div class="banner bad">Bir məhsul artıq satışda deyil. <button class="btn ghost sm" data-rm="${x.productId}">Səbətdən sil</button></div>`).join('')}</div>
@@ -491,7 +538,7 @@ function orderHtml(o) {
   <div class="summary" style="margin-top:4px"><div class="tot" style="margin:0"><span>Cəmi</span><b>${azn(total)}</b></div></div>`;
 }
 on('/order/:number', async (q, number) => {
-  if (q.phone) { history.replaceState(null, '', '/order/' + number); current = '/order/' + number; S.lastOrder[number] = q.phone; } // older links carried the phone
+  if (q.phone) { if (!EMBED) history.replaceState(null, '', '/order/' + number); current = '/order/' + number; S.lastOrder[number] = q.phone; } // older links carried the phone
   const phone = S.lastOrder[number] || '';
   let o; try { o = await api('GET', `/orders/${encodeURIComponent(number)}${qs({ phone })}`); } catch (e) { if (e.status === 404 && !phone) return go('/track?n=' + encodeURIComponent(number)); throw e; }
   const canCancel = o.sub_orders.some((s) => ['pending_payment', 'placed', 'paid'].includes(s.status));
@@ -598,7 +645,7 @@ const BUYER_TABS = [['/account', 'Sifarişlərim', 'box'], ['/account/notificati
 function buyerShell(cur, title) {
   if (portal() !== 'buyer') { go('/login?next=' + encodeURIComponent(cur)); return false; }
   const u = S.me.user;
-  return cabinet(BUYER_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Alıcı</em></span><span class="store">${ava(u.name, u.id)}<span><b>${h(u.name)}</b><span>${h(u.email)}</span></span></span></div>`,
+  return cabinet(BUYER_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo.svg" alt="Lucemoon" width="123" height="28"><em>Alıcı</em></span><span class="store">${ava(u.name, u.id)}<span><b>${h(u.name)}</b><span>${h(u.email)}</span></span></span></div>`,
     h(u.email) + (u.phone ? ', ' + h(u.phone) : ''), title);
 }
 on('/account', async () => {
@@ -655,12 +702,12 @@ function sellerShell(cur, title, action = '') {
   const s = S.me.seller;
   const banner = s.status === 'pending' ? '<div class="banner">Müraciətiniz yoxlanılır. Təsdiqdən sonra məhsul əlavə edə bilərsiniz.</div>' : s.status === 'rejected' ? `<div class="banner bad"><span>Müraciət rədd edilib: ${h(s.reject_reason)}</span>${roleIs('owner') ? ' <a href="/seller/store" data-go="/seller/store">Düzəldib yenidən göndər</a>' : ''}</div>` : s.status === 'suspended' ? `<div class="banner bad">Mağaza dayandırılıb: ${h(s.reject_reason)}</div>` : '';
   if (roleIs('accountant')) action = '';
-  return cabinet(sellerTabs(), cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Seller</em></span><span class="store">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span>${R_SELLER[s.member_role] || h(s.member_role)}</span></span></span></div>`, h(s.store_name) + ', ' + (R_SELLER[s.member_role] || h(s.member_role)).toLowerCase(), title, banner, action,
+  return cabinet(sellerTabs(), cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo.svg" alt="Lucemoon" width="123" height="28"><em>Seller</em></span><span class="store">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span>${R_SELLER[s.member_role] || h(s.member_role)}</span></span></span></div>`, h(s.store_name) + ', ' + (R_SELLER[s.member_role] || h(s.member_role)).toLowerCase(), title, banner, action,
     s.rating ? `<div class="rcard"><span>Mağaza reytinqi</span><b>${(+s.rating).toFixed(1)} ${icon('star')}</b>${s.slug ? `<a href="/store/${s.slug}" data-go="/store/${s.slug}">Vitrinə bax ${ic('arrow')}</a>` : ''}</div>` : '');
 }
 function adminShell(cur, title, action = '') {
   if (portal() !== 'admin') { go('/admin/login?next=' + encodeURIComponent(cur)); return false; }
-  return cabinet(ADMIN_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Admin</em></span><span class="store"><span class="ava" style="background:var(--night2)">${icon('shield', 'ic')}</span><span><b>Platforma</b><span>İdarəetmə paneli</span></span></span></div>`, 'Platforma idarəetməsi', title, '', action);
+  return cabinet(ADMIN_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo.svg" alt="Lucemoon" width="123" height="28"><em>Admin</em></span><span class="store"><span class="ava" style="background:var(--night2)">${icon('shield', 'ic')}</span><span><b>Platforma</b><span>İdarəetmə paneli</span></span></span></div>`, 'Platforma idarəetməsi', title, '', action);
 }
 // a commission typed by hand: anything that is not a number from 0 to 50 is an error, never a silent 0% or a deleted rule
 const pctIn = (v) => { const s = String(v).trim().replace(',', '.'), n = Number(s); if (s === '' || !(n >= 0 && n <= 50)) throw new Error('Faiz 0 ilə 50 arasında olmalıdır'); return Math.round(n * 100); };
@@ -677,7 +724,15 @@ on('/seller', async () => {
   const activeN = Object.entries(d.byStatus).filter(([k]) => ACTIVE.includes(k)).reduce((a, [, n]) => a + n, 0);
   const tag = (s) => { const m = { paid: ['Yeni', 'amber'], placed: ['Yeni', 'amber'], accepted: ['Hazırlanır', 'amber'], packed: ['Hazırlanır', 'amber'], shipped: ['Kuryerdə', 'blue'], delivered: ['Çatdırıldı', 'green'], completed: ['Çatdırıldı', 'green'], rejected: ['İmtina', 'red'], cancelled: ['Ləğv edilib', 'red'] }[s] || [STATUS[s] ? STATUS[s][0] : s, 'blue']; return `<span class="pill7 ${m[1]}">${h(m[0])}</span>`; };
   const k7 = (label, value, i, sub = '', cls = '') => `<div class="kpi7 ${cls}"><span class="kl">${label}<span class="ki">${ic(i)}</span></span><b>${value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-  el.innerHTML = `<div class="kpis7">${k7('Satış, son 30 gün', azn(d.revenue_30d), 'chart', `${d.orders_30d} sifariş, orta çek ${azn(d.aov)}`)}${k7('Aktiv sifarişlər', activeN, 'truck', 'qəbul, hazırlıq və yolda')}
+  const fresh = (orders || []).filter((o) => ['paid', 'placed'].includes(o.status)), pack = (orders || []).filter((o) => o.status === 'accepted'), ship = (orders || []).filter((o) => o.status === 'packed'), rej = (prods || []).filter((p) => p.status === 'rejected');
+  const sum = (o) => o.items.reduce((a, i) => a + i.qty * i.unit_price_qepik, 0) + (o.delivery_fee_qepik || 0);
+  const job = (n, t, sub, path, btn, cls = '') => n ? `<li class="${cls}"><b class="jn">${n}</b><span><b>${t}</b><small>${h(sub)}</small></span><a class="btn ghost sm" href="${path}" data-go="${path}">${btn}</a></li>` : '';
+  const jobs = [fresh.slice(0, 3).map((o) => `<li class="new"><span class="jd"></span><span><b>Yeni sifariş: ${azn(sum(o))}</b><small>${h(o.items[0] ? o.items[0].title : '')}${o.items.length > 1 ? ` +${o.items.length - 1}` : ''} • ${h(o.buyer_name)}</small></span><button class="btn buy sm" data-acc="${o.id}">Qəbul et</button></li>`).join(''),
+    fresh.length > 3 ? job(fresh.length - 3, 'yeni sifariş də gözləyir', 'Hamısını sifarişlər səhifəsində gör', '/seller/orders', 'Bax') : '',
+    job(pack.length, 'sifarişi qablaşdır', pack.slice(0, 2).map((o) => o.items[0] && o.items[0].title).join(', '), '/seller/orders?status=accepted', 'Bax'), job(ship.length, 'sifarişi göndər', ship.slice(0, 2).map((o) => o.items[0] && o.items[0].title).join(', '), '/seller/orders?status=packed', 'Bax'),
+    job(d.lowStock.length, 'malın stoku azalıb', d.lowStock.slice(0, 2).map((p) => p.title).join(', '), '/seller/products', 'Stoku artır'), job(rej.length, 'məhsulu düzəlt', rej.slice(0, 2).map((p) => p.title).join(', '), '/seller/products?status=rejected', 'Düzəlt')].join('');
+  el.innerHTML = `<section class="todo"><h2>Bu gün nə etməli</h2>${jobs ? `<ul>${jobs}</ul>` : '<p class="muted">Gözləyən iş yoxdur. Yeni sifariş gələndə burada görünəcək.</p>'}</section>
+  <div class="kpis7">${k7('Satış, son 30 gün', azn(d.revenue_30d), 'chart', `${d.orders_30d} sifariş, orta çek ${azn(d.aov)}`)}${k7('Aktiv sifarişlər', activeN, 'truck', 'qəbul, hazırlıq və yolda')}
     ${d.balance ? k7('Çıxarıla bilən balans', azn(d.balance.available), 'wallet', `gözləmədə ${azn(d.balance.pending)}`, 'night') : k7('Orta çek', azn(d.aov), 'tag', 'son 30 gün')}${k7('Baxışdan sifarişə', (d.conversion * 100).toFixed(1) + '%', 'users', 'son 30 gün')}</div>
   <div class="dash7"><section class="card"><div class="ch"><h3>Son sifarişlər</h3><a href="/seller/orders" data-go="/seller/orders">Hamısı ${ic('arrow')}</a></div>
     ${orders && orders.length ? `<div class="tscroll"><table class="t7"><thead><tr><th>Sifariş</th><th>Alıcı</th><th>Məhsul</th><th class="num">Məbləğ</th><th>Status</th></tr></thead><tbody>${orders.slice(0, 6).map((o) => `<tr><td><span class="mono">${h(o.number)}</span><br><span class="small muted">${date(o.created_at)}</span></td><td>${h(o.buyer_name)}</td><td class="small">${h(o.items[0] ? o.items[0].title : '')}${o.items.length > 1 ? ` <span class="muted">+${o.items.length - 1}</span>` : ''}</td><td class="num"><b>${azn(o.items.reduce((a, i) => a + i.qty * i.unit_price_qepik, 0) + (o.delivery_fee_qepik || 0))}</b></td><td>${tag(o.status)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Hələ sifariş yoxdur</p>'}</section>
@@ -687,6 +742,7 @@ on('/seller', async () => {
     ${prods.filter((p) => p.status === 'approved').slice(0, 5).map((p) => `<form class="qrow" data-qe="${p.id}">${thumb(p)}<span class="qn"><b>${h(p.title)}</b><span class="mono small muted">${h(p.sku)}</span></span>
       <label>Qiymət, ₼<input name="price" value="${(p.price_qepik / 100).toFixed(2)}" inputmode="decimal"></label><label>Stok<input name="stock" value="${p.stock}" inputmode="numeric"></label><button class="btn night sm">Yadda saxla</button></form>`).join('')}</section>` : ''}
   ${roleIs('accountant') ? '' : `<section class="card newp"><span class="ni">${ic('plus')}</span><span><b>Yeni məhsul əlavə et</b><span class="muted">Kateqoriya, texniki göstəricilər, qiymət və şəkil. Təsdiqdən sonra kataloqda görünür.</span></span><a class="btn buy" href="/seller/products/new" data-go="/seller/products/new">Başla</a></section>`}`;
+  el.querySelectorAll('[data-acc]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await api('POST', `/seller/orders/${b.dataset.acc}/status`, { to: 'accepted' }); toast('Sifariş qəbul edildi'); route(); } catch (e) { toast(e.message); b.disabled = false; } }));
   el.querySelectorAll('[data-qe]').forEach((f) => (f.onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); const b = f.querySelector('button'); b.disabled = true;
     try { await api('PATCH', '/seller/products/' + f.dataset.qe, v); toast('Yadda saxlanıldı'); } catch (err) { toast(err.message); } b.disabled = false; }));
 });
@@ -921,10 +977,12 @@ window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.
     $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }
   installI18n();
+  if (EMBED && EMBED.prep) await EMBED.prep(); if (EMBED && EMBED.role) await api('POST', '/demo/switch', { email: EMBED.role });
   await loadMe();
   api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
-  if (location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1)); // old #/ links keep working
-  current = location.pathname + location.search;
+  if (!EMBED && location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1)); // old #/ links keep working
+  current = EMBED ? EMBED.start || '/' : location.pathname + location.search;
+  document.body.classList.add('v12', 'd-' + DIR);
   const wa = waLink(), wf = $('#wafab'); if (wa && wf) { wf.href = wa; wf.hidden = false; }
   route();
 })();
