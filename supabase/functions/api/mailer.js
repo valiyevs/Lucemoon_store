@@ -1,5 +1,6 @@
 // Letters through Brevo's API. The key lives only in the function's secrets (BREVO_API_KEY); without it nothing is sent.
-// From: the first verified sender of that Brevo account, so no address is written in this repository.
+// From: the account's verified sender named Lucemoon, and no other: the account may also hold senders of other businesses.
+// So no address is written in this repository.
 const API = 'https://api.brevo.com/v3';
 export function brevoMailer({ key, name = 'Lucemoon', fetch: f = fetch }) {
   if (!key) return null;
@@ -13,7 +14,7 @@ export function brevoMailer({ key, name = 'Lucemoon', fetch: f = fetch }) {
   }
   return async function sendMail({ to, subject, text }) {
     if (!from) {
-      const s = ((await call('/senders')).senders || []).find((x) => x.active); if (!s) throw new Error('mail no_verified_sender');
+      const s = ((await call('/senders')).senders || []).find((x) => x.active && String(x.name).trim().toLowerCase() === name.toLowerCase()); if (!s) throw new Error('mail no_verified_sender');
       from = { name, email: s.email };
     }
     await call('/smtp/email', { method: 'POST', body: JSON.stringify({ sender: from, to: [{ email: to }], subject, textContent: text }) });
