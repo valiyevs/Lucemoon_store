@@ -300,3 +300,9 @@
  .rail a:hover{background:var(--soft)}.rail small{margin-left:auto;color:var(--mute)}
  .rail svg{width:21px;height:21px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}}
 @media(prefers-reduced-motion:reduce){.v12 *{transition:none!important}}
+
+/* second check */
+.v12 .rw .add{margin:0}
+@media(max-width:959px){.v12 .hero12{padding:16px 12px 12px}.v12 .hero12 .ht{padding:4px 6px 16px}}
+@media(max-width:959px){.v12 .wafab{width:44px;height:44px;min-width:0;right:10px}.v12[data-page=c] .wafab,.v12[data-page=s] .wafab{display:none}}
+.v12 .side .who .store .ava{background:var(--ink)!important;border:0}
