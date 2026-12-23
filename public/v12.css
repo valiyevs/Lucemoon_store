@@ -306,3 +306,4 @@
 @media(max-width:959px){.v12 .hero12{padding:16px 12px 12px}.v12 .hero12 .ht{padding:4px 6px 16px}}
 @media(max-width:959px){.v12 .wafab{width:44px;height:44px;min-width:0;right:10px}.v12[data-page=c] .wafab,.v12[data-page=s] .wafab{display:none}}
 .v12 .side .who .store .ava{background:var(--ink)!important;border:0}
+@media(min-width:960px){.v12 .nav a.me{width:40px;min-width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--soft2);color:var(--ink)}.d-b .nav a.me,.d-b .nav a.me:hover{background:#fff;color:var(--ink)}}

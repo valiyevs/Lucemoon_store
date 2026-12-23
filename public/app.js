@@ -228,7 +228,7 @@ const MENU = { cable: ['VVG-ng', 'NYM', 'PVS'], breaker: ['Avtomat açar', 'UZO'
 $('.catbtn').addEventListener('click', (e) => { if (!mm('(min-width:960px)').matches) return; e.preventDefault(); e.stopPropagation(); openMega(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#mega,.catbtn,.search')) closeMenus(); });
-{ let t = 0, seq = 0; const q = $('#q'), g = $('#sugg');
+{ let t = 0, seq = 0; const q = $('#q'), g = $('#sugg'); q.addEventListener('focus', () => { if (!$('#mega').hidden) closeMenus(); });
   const run = async () => { const v = q.value.trim(), my = ++seq; if (v.length < 2) { g.hidden = true; return; }
     const d = await api('GET', '/catalog/products' + qs({ q: v })).catch(() => null); if (!d || my !== seq || document.activeElement !== q) return;
     const by = {}; d.items.forEach((p) => { (by[p.category_slug] = by[p.category_slug] || [p.category_name, 0])[1]++; });
