@@ -415,6 +415,7 @@ const T = {
   'Status': ['Статус', 'Status'],
   'Status yeniləndi': ['Статус обновлён', 'Status updated'],
   'Yeni sifariş': ['Новый заказ', 'New order'],
+  'Gündəlik ehtiyat nüsxə alınmadı': ['Ежедневная резервная копия не создана', 'The daily backup was not made'],
   'Yeni ödənilmiş sifariş': ['Новый оплаченный заказ', 'New paid order'],
 
   // ---------- auth ----------

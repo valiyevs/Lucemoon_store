@@ -1,6 +1,7 @@
 // Stores' papers in Supabase Storage: a private bucket with no access rules, so only this function's own key opens it.
+// The daily copies use the same calls on their own private bucket.
 // url and key come from the function's built-in settings and are kept nowhere else.
-export function documentStorage({ url, key, legacyKey, bucket = 'seller-documents', fetch: f = fetch }) {
+export function documentStorage({ url, key, legacyKey, bucket = 'seller-documents', replace = false, fetch: f = fetch }) {
   if (!url || !(key || legacyKey)) return null;
   const auth = key ? { apikey: key } : { apikey: legacyKey, Authorization: 'Bearer ' + legacyKey };
   const at = (path) => `${url}/storage/v1/object/${bucket}/${path}`;
@@ -10,7 +11,7 @@ export function documentStorage({ url, key, legacyKey, bucket = 'seller-document
     return r;
   };
   return {
-    put: async (path, bytes, type) => { await call('POST', path, { body: bytes, headers: { 'Content-Type': type, 'x-upsert': 'false' } }); },
+    put: async (path, bytes, type) => { await call('POST', path, { body: bytes, headers: { 'Content-Type': type, 'x-upsert': String(replace) } }); },
     get: async (path) => { const r = await call('GET', path); return r && new Uint8Array(await r.arrayBuffer()); },
     del: async (path) => { await call('DELETE', path); }
   };
