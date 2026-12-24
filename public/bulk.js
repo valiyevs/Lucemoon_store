@@ -63,10 +63,10 @@ export async function bulkPage(el, { api, h, toast, icon, ERR, FIELD }) {
   const cats = await api('GET', '/catalog/categories');
   el.innerHTML = `<div class="stackv"><div class="card"><h3 class="mt0">1. Şablonu doldurun</h3><p class="section-note">Hər kateqoriyanın öz şablonu var. Bir faylda bir kateqoriyanın məhsulları olur, ən çox 1000 sətir.</p>
       <div class="row2"><label>Kateqoriya<select id="bcat">${cats.map((c) => `<option value="${c.id}">${h(c.name)}</option>`).join('')}</select></label></div>
-      <div class="actions"><button type="button" class="btn ghost" id="btpl">Excel şablonunu yüklə</button></div></div>
+      <div class="actions"><button type="button" class="btn ghost" id="btpl">Excel şablonunu endir</button></div></div>
     <div class="card"><h3 class="mt0">2. Doldurulmuş faylı seçin</h3><p class="section-note">Fayl əvvəlcə yoxlanılır, siz təsdiqləyənə qədər heç nə əlavə olunmur. Mağazanızda olan SKU-nun yalnız qiyməti və stoku yenilənir, boş xana köhnə dəyəri saxlayır.</p>
       <label>Cədvəl (.xlsx və ya .csv)<input type="file" id="bfile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><p id="berr" class="small" style="color:var(--bad)" role="alert"></p></div>
-    <div id="bout" aria-live="polite"></div></div>`;
+    <div id="bout" class="stackv" aria-live="polite"></div></div>`;
   const $ = (s) => el.querySelector(s); const cat = () => cats.find((c) => c.id === +$('#bcat').value); let run = 0;
   const reset = () => { run++; $('#bout').innerHTML = ''; $('#berr').textContent = ''; };
   $('#bcat').onchange = () => { reset(); $('#bfile').value = ''; };

@@ -418,7 +418,7 @@ const T = {
 "Cədvəllə yüklə": ["Загрузить таблицей", "Upload a table"],
   "1. Şablonu doldurun": ["1. Заполните шаблон", "1. Fill in the template"],
   "Hər kateqoriyanın öz şablonu var. Bir faylda bir kateqoriyanın məhsulları olur, ən çox 1000 sətir.": ["У каждой категории свой шаблон. В одном файле товары одной категории, не больше 1000 строк.", "Each category has its own template. One file holds products of one category, up to 1000 rows."],
-  "Excel şablonunu yüklə": ["Скачать шаблон Excel", "Download the Excel template"],
+  "Excel şablonunu endir": ["Скачать шаблон Excel", "Download the Excel template"],
   "2. Doldurulmuş faylı seçin": ["2. Выберите заполненный файл", "2. Choose the filled-in file"],
   "Fayl əvvəlcə yoxlanılır, siz təsdiqləyənə qədər heç nə əlavə olunmur. Mağazanızda olan SKU-nun yalnız qiyməti və stoku yenilənir, boş xana köhnə dəyəri saxlayır.": ["Сначала файл проверяется, до вашего подтверждения ничего не добавляется. У SKU, который уже есть в магазине, меняются только цена и остаток, пустая ячейка оставляет прежнее значение.", "The file is checked first, and nothing is added until you confirm. For a SKU already in your store only the price and stock change; an empty cell keeps the old value."],
   "Cədvəl (.xlsx və ya .csv)": ["Таблица (.xlsx или .csv)", "Table (.xlsx or .csv)"],
