@@ -11,7 +11,7 @@ import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
 const EMBED = window.__EMBED__ || null; // design preview inside another page: addresses stay in memory
-const DIR = (EMBED && EMBED.dir) || (() => { try { const v = new URLSearchParams(location.search).get('dizayn'); if (v) sessionStorage.setItem('lm_dir', v); const d = sessionStorage.getItem('lm_dir'); return d === 'a' || d === 'b' ? d : 'c'; } catch { return 'c'; } })(); // a: Vitrin, b: Usta, c: Bazar
+const DIR = (EMBED && EMBED.dir) || (() => { try { const v = new URLSearchParams(location.search).get('dizayn'); if (v) sessionStorage.setItem('lm_dir', v); const d = sessionStorage.getItem('lm_dir'); return d === 'a' || d === 'c' ? d : 'b'; } catch { return 'b'; } })(); // a: Vitrin, b: Usta, c: Bazar
 const C = DIR === 'c';
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
