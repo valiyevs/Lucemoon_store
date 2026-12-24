@@ -330,7 +330,7 @@
  .d-c .nav .putl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
  .d-c #mega img{width:56px;height:56px;object-fit:contain;background:var(--tile);border-radius:10px;padding:4px;flex:none;mix-blend-mode:multiply}
 }
-@media(min-width:960px) and (max-width:1340px){.d-c .nav .favl .lbl{display:none}}
+@media(min-width:960px) and (max-width:1500px){.d-c .nav .favl .lbl{display:none}.d-c .nav .favl{padding:0 6px}.d-c .nav .putl{padding:0 13px}}
 /* phone menu: the cart stands raised in the middle */
 .d-c .tabbar .tc{width:48px;height:48px;margin-top:-20px;border-radius:50%;background:var(--buy);color:var(--ink);display:grid;place-items:center;box-shadow:0 0 0 4px #fff}
 .d-c .tabbar .tc svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -427,3 +427,6 @@
  .pt{grid-area:t}.pg{grid-area:g}.pcard{grid-area:p}.scard{grid-area:s}.pinf{grid-area:i;padding-top:8px}
  .d-c .gallery .thumb{aspect-ratio:16/10}.d-c .buybar-gap{display:none}
  .kv{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}}
+
+/* şəkil heç vaxt kəsilmir: grid sətri çərçivədən böyük ola bilməz */
+.v12 .thumb{grid-template:minmax(0,1fr)/minmax(0,1fr)}
