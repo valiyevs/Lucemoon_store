@@ -53,7 +53,7 @@ const RULES = [
   [/^(.+) × (\d+)$/, (m) => core(m[1]) + ' × ' + m[2]],
   // a form error: "Telefon: bu xana düzgün doldurulmayıb"
   [/^(.+?): (\p{Ll}.+)$/u, (m) => { const az = m[2][0].toLocaleUpperCase('az') + m[2].slice(1), t = core(az); return t === az ? undefined : core(m[1]) + ': ' + t[0].toLowerCase() + t.slice(1); }],
-  [/^(Yeni mağaza müraciəti|Mağaza sənəd yüklədi|Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
+  [/^(Yeni mağaza müraciəti|Mağaza sənəd yüklədi|Yoxlama gözləyən yeni məhsullar|Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
   [/^Sifariş (EM-[\w-]+)(?:: (.+))?$/, (m) => (lang === 'ru' ? 'Заказ ' : 'Order ') + m[1] + (m[2] ? ': ' + core(m[2]) : '')],
   [/^(Yeni sifariş|Yeni ödənilmiş sifariş) (EM-[\w-]+)( \(qapıda ödəniş\))?$/, (m) => core(m[1]) + ' ' + m[2] + (m[3] ? (lang === 'ru' ? ' (оплата при получении)' : ' (cash on delivery)') : '')],
   [/^VÖEN (\d+)$/, (m) => (lang === 'ru' ? 'ИНН ' : 'Tax ID ') + m[1]],
@@ -93,6 +93,9 @@ export function tr(s) {
   const t = core(inner);
   return t === inner ? str : m[1] + t + m[3];
 }
+
+// one text in all three languages: a table made in one language is read back in any
+export function inAll(s) { const keep = lang; try { return LANGS.map((l) => { lang = l; return tr(s); }); } finally { lang = keep; } }
 
 /* ---------- DOM layer ---------- */
 const ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-l']; // data-l: a table cell's label on a phone

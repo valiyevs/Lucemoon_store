@@ -203,20 +203,25 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const { views, reject_reason, ...rest } = p; return rest;
   }
 
-  async function writeAttributes(productId, categoryId, attrs = {}) {
-    const defs = await attributeDefs(categoryId);
-    await db.run('DELETE FROM product_attribute_values WHERE product_id=?', [productId]);
-    for (const d of defs) {
-      let v = attrs[d.key];
+  // get(fn) runs one check. The table upload passes one that notes every error of a row instead of stopping at the first.
+  function readAttributes(defs, attrs = {}, get = (f) => f()) {
+    const out = [];
+    for (const d of defs) get(() => {
+      const v = attrs[d.key]; const k = 'attr_' + d.key;
       const empty = v === undefined || v === null || v === '';
-      if (empty) { if (d.required && d.type !== 'bool') bad('required', 'attr_' + d.key); if (d.type !== 'bool') continue; }
+      if (empty) { if (d.required && d.type !== 'bool') bad('required', k); if (d.type !== 'bool') return; }
       let num = null, text = null, boolean = null;
-      if (d.type === 'number') { num = Number(String(v).replace(',', '.')); if (!Number.isFinite(num) || num < 0) bad('invalid', 'attr_' + d.key); }
-      else if (d.type === 'enum') { if (!d.enum_values.includes(String(v))) bad('invalid', 'attr_' + d.key); text = String(v); }
-      else if (d.type === 'bool') { boolean = v === true || v === 'true' || v === 1 || v === '1' ? 1 : 0; }
+      if (d.type === 'number') { num = Number(String(v).replace(',', '.')); if (!Number.isFinite(num) || num < 0) bad('invalid', k); }
+      else if (d.type === 'enum') { if (!d.enum_values.includes(String(v))) bad('invalid', k); text = String(v); }
+      else if (d.type === 'bool') { const b = String(v ?? '').toLowerCase(); if (!['true', '1', 'false', '0', ''].includes(b)) bad('invalid', k); boolean = b === 'true' || b === '1' ? 1 : 0; }
       else { text = String(v).slice(0, 200); }
-      await db.run('INSERT INTO product_attribute_values (product_id, attribute_id, num_value, text_value, bool_value) VALUES (?,?,?,?,?)', [productId, d.id, num, text, boolean]);
-    }
+      out.push([d.id, num, text, boolean]);
+    });
+    return out;
+  }
+  async function writeAttributes(productId, values, isNew = false) {
+    if (!isNew) await db.run('DELETE FROM product_attribute_values WHERE product_id=?', [productId]);
+    if (values.length) await db.run(`INSERT INTO product_attribute_values (product_id, attribute_id, num_value, text_value, bool_value) VALUES ${values.map(() => '(?,?,?,?,?)').join(',')}`, values.flatMap((v) => [productId, ...v]));
   }
 
   /* ---------------- orders & money */
@@ -764,45 +769,90 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!p) notFound();
     return { body: { ...(await attachAttrs([p]))[0], attributes: await attributeDefs(p.category_id) } };
   });
-  async function readProductBody(body) {
-    const category = await db.get('SELECT * FROM categories WHERE id=?', [int(body, 'category_id', { min: 1 })]); if (!category) bad('invalid', 'category_id');
-    let brandName = str(body, 'brand', { max: 60 });
-    let brand = await db.get('SELECT id FROM brands WHERE name=?', [brandName]);
-    if (!brand) { await db.run('INSERT INTO brands (name) VALUES (?) ON CONFLICT(name) DO NOTHING', [brandName]); brand = await db.get('SELECT id FROM brands WHERE name=?', [brandName]); }
-    const price = money(body, 'price'); const compare = money(body, 'compare_at', { optional: true });
-    if (compare !== null && compare <= price) bad('invalid', 'compare_at');
-    const ean = str(body, 'ean', { optional: true, max: 14 }); if (ean && !/^\d{8,14}$/.test(ean)) bad('invalid', 'ean');
-    let image = body.image ? String(body.image) : null;
-    if (image && (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 400000)) bad('invalid', 'image');
-    return { category_id: category.id, brand_id: brand.id, title: str(body, 'title', { min: 3, max: 160 }), description: str(body, 'description', { optional: true, max: 4000 }),
-      sku: str(body, 'sku', { max: 60 }), part_number: str(body, 'part_number', { optional: true, max: 60 }), ean,
-      price_qepik: price, compare_at_qepik: compare, stock: int(body, 'stock', { max: 1000000 }), warranty_months: int(body, 'warranty_months', { max: 120 }),
-      country: str(body, 'country', { max: 60 }), image };
+  const categoryOf = async (body) => { const c = await db.get('SELECT * FROM categories WHERE id=?', [int(body, 'category_id', { min: 1 })]); if (!c) bad('invalid', 'category_id'); return c; };
+  function readProductBody(body, get = (f) => f()) {
+    const price = get(() => money(body, 'price')); const compare = get(() => money(body, 'compare_at', { optional: true }));
+    get(() => { if (compare != null && price != null && compare <= price) bad('invalid', 'compare_at'); });
+    const image = body.image ? String(body.image) : null;
+    get(() => { if (image && (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 400000)) bad('invalid', 'image'); });
+    return { brand: get(() => str(body, 'brand', { max: 60 })), title: get(() => str(body, 'title', { min: 3, max: 160 })), description: get(() => str(body, 'description', { optional: true, max: 4000 })),
+      sku: get(() => str(body, 'sku', { max: 60 })), part_number: get(() => str(body, 'part_number', { optional: true, max: 60 })),
+      ean: get(() => { const ean = str(body, 'ean', { optional: true, max: 14 }); if (ean && !/^\d{8,14}$/.test(ean)) bad('invalid', 'ean'); return ean; }),
+      price_qepik: price, compare_at_qepik: compare, stock: get(() => int(body, 'stock', { max: 1000000 })), warranty_months: get(() => int(body, 'warranty_months', { max: 120 })),
+      country: get(() => str(body, 'country', { max: 60 })), image };
+  }
+  async function brandId(name) { // "iek" and "IEK" are one brand in the filters
+    const find = async () => (await db.get('SELECT id FROM brands WHERE name=?', [name])) || (await db.get('SELECT id FROM brands WHERE lower(name)=lower(?) ORDER BY id LIMIT 1', [name]));
+    let b = await find(); if (!b) { await db.run('INSERT INTO brands (name) VALUES (?) ON CONFLICT(name) DO NOTHING', [name]); b = await find(); } return b.id;
+  }
+  async function addProduct(seller, user, categoryId, d, attrs, brand) {
+    const t = iso(); const status = seller.trusted ? 'approved' : 'pending';
+    const id = Number((await db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, image, status, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [seller.id, categoryId, brand ?? (await brandId(d.brand)), d.title, d.description, d.sku, d.part_number || null, d.ean || null, d.price_qepik, d.compare_at_qepik, d.stock, d.warranty_months, d.country, d.image, status, t, t])).lastInsertRowid);
+    await writeAttributes(id, attrs, true);
+    await audit(user.id, 'product.create', 'product', id, { price: d.price_qepik, stock: d.stock });
+    return { id, status };
   }
   r('POST', '/seller/products', { seller: 'products:write' }, async ({ seller, body, user }) => {
     if (seller.status !== 'approved') throw new HttpError(403, 'seller_not_approved');
-    const id = await tx(async () => {
-      const d = await readProductBody(body); const t = iso();
+    const { id } = await tx(async () => {
+      const category = await categoryOf(body); const d = readProductBody(body);
       if (await db.get('SELECT 1 FROM products WHERE seller_id=? AND sku=?', [seller.id, d.sku])) bad('sku_taken', 'sku');
-      const status = seller.trusted ? 'approved' : 'pending';
-      const id = Number((await db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, image, status, created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [seller.id, d.category_id, d.brand_id, d.title, d.description, d.sku, d.part_number || null, d.ean || null, d.price_qepik, d.compare_at_qepik, d.stock, d.warranty_months, d.country, d.image, status, t, t])).lastInsertRowid);
-      await writeAttributes(id, d.category_id, body.attributes || {});
-      await audit(user.id, 'product.create', 'product', id, { price: d.price_qepik, stock: d.stock });
-      return id;
+      return addProduct(seller, user, category.id, d, readAttributes(await attributeDefs(category.id), body.attributes || {}));
     });
     return { status: 201, body: { id } };
+  });
+  // Many products of one category from a table (public/bulk.js), up to 200 rows a call. dry: only say what would happen.
+  // A new SKU makes a product. A SKU the store has gets a new price and stock, as in the products list; its texts stay, so it
+  // does not go back to moderation. A row with an error is left out and named, the others are saved, and sending the same
+  // table again changes nothing.
+  r('POST', '/seller/products/import', { seller: 'products:write' }, async ({ seller, body, user }) => {
+    if (seller.status !== 'approved') throw new HttpError(403, 'seller_not_approved');
+    const category = await categoryOf(body); const defs = await attributeDefs(category.id); const dry = body.dry !== false;
+    if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 200) bad('invalid', 'rows');
+    const work = async () => {
+      const have = new Map((await db.all('SELECT id, sku, status, price_qepik, compare_at_qepik, stock FROM products WHERE seller_id=?', [seller.id])).map((p) => [p.sku, p])); const seen = new Set(), brands = new Map(); const out = []; // few questions to the database per row: it may be far from here
+      for (const raw of body.rows) {
+        const row = raw && typeof raw === 'object' ? { ...raw, image: null } : {}; const errors = [];
+        const get = (f) => { try { return f(); } catch (e) { if (!(e instanceof HttpError)) throw e; errors.push({ field: e.field, error: e.code }); return null; } };
+        const sku = String(row.sku ?? '').trim(); const p = have.get(sku);
+        if (sku && seen.has(sku)) { out.push({ action: 'error', errors: [{ field: 'sku', error: 'sku_repeated' }] }); continue; } seen.add(sku);
+        if (p) {
+          const price = get(() => money(row, 'price', { optional: true })) ?? p.price_qepik, stock = get(() => int(row, 'stock', { optional: true, max: 1000000 })) ?? p.stock; let was = get(() => money(row, 'compare_at', { optional: true }));
+          if (p.status === 'archived') errors.push({ field: 'sku', error: 'sku_archived' }); else if (was != null && was <= price) errors.push({ field: 'compare_at', error: 'invalid' });
+          if (errors.length) { out.push({ action: 'error', errors }); continue; }
+          was ??= p.compare_at_qepik != null && p.compare_at_qepik > price ? p.compare_at_qepik : null; // a price at or above the old one ends the discount
+          if (price === p.price_qepik && stock === p.stock && was === (p.compare_at_qepik ?? null)) { out.push({ action: 'same' }); continue; }
+          if (!dry) {
+            await db.run('UPDATE products SET price_qepik=?, compare_at_qepik=?, stock=?, updated_at=? WHERE id=?', [price, was, stock, iso(), p.id]);
+            await audit(user.id, 'product.quick_edit', 'product', p.id, { price: price !== p.price_qepik ? [p.price_qepik, price] : undefined, stock: stock !== p.stock ? [p.stock, stock] : undefined });
+          }
+          out.push({ action: 'update', done: !dry }); continue;
+        }
+        const d = readProductBody(row, get), attrs = readAttributes(defs, row.attributes && typeof row.attributes === 'object' ? row.attributes : {}, get);
+        if (errors.length) { out.push({ action: 'error', errors }); continue; }
+        if (dry) { out.push({ action: 'create' }); continue; }
+        if (!brands.has(d.brand)) brands.set(d.brand, await brandId(d.brand));
+        out.push({ action: 'create', done: true, ...(await addProduct(seller, user, category.id, d, attrs, brands.get(d.brand))) });
+      }
+      if (!dry && out.some((x) => x.status === 'pending')) { // one notice for a whole table, however many calls it takes
+        const text = `Yoxlama gözləyən yeni məhsullar: ${seller.store_name}`;
+        if (!(await db.get('SELECT 1 FROM notifications WHERE text=? AND read=0 AND user_id IS NOT NULL LIMIT 1', [text]))) await notifyAdmins(text);
+      }
+      return out;
+    };
+    return { body: { rows: dry ? await work() : await tx(work, 'products:' + seller.id) } };
   });
   r('PUT', '/seller/products/:id', { seller: 'products:write' }, async ({ seller, body, user, params }) => {
     const p = await db.get('SELECT * FROM products WHERE id=? AND seller_id=?', [Number(params.id), seller.id]);
     if (!p) notFound();
     await tx(async () => {
-      const d = await readProductBody(body);
+      const category = await categoryOf(body); const d = readProductBody(body); const brand = await brandId(d.brand); const attrs = readAttributes(await attributeDefs(category.id), body.attributes || {});
       if (await db.get('SELECT 1 FROM products WHERE seller_id=? AND sku=? AND id<>?', [seller.id, d.sku, p.id])) bad('sku_taken', 'sku');
       const status = p.status === 'archived' ? 'archived' : seller.trusted ? 'approved' : 'pending'; // content edits go back to moderation
       await db.run(`UPDATE products SET category_id=?, brand_id=?, title=?, description=?, sku=?, part_number=?, ean=?, price_qepik=?, compare_at_qepik=?, stock=?, warranty_months=?, country=?, image=COALESCE(?,image), status=?, reject_reason=NULL, updated_at=? WHERE id=?`,
-        [d.category_id, d.brand_id, d.title, d.description, d.sku, d.part_number || null, d.ean || null, d.price_qepik, d.compare_at_qepik, d.stock, d.warranty_months, d.country, d.image, status, iso(), p.id]);
-      await writeAttributes(p.id, d.category_id, body.attributes || {});
+        [category.id, brand, d.title, d.description, d.sku, d.part_number || null, d.ean || null, d.price_qepik, d.compare_at_qepik, d.stock, d.warranty_months, d.country, d.image, status, iso(), p.id]);
+      await writeAttributes(p.id, attrs);
       await audit(user.id, 'product.update', 'product', p.id, { price: [p.price_qepik, d.price_qepik], stock: [p.stock, d.stock] });
     });
     return { body: { ok: true } };

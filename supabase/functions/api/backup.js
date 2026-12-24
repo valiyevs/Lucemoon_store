@@ -49,7 +49,8 @@ export function makeBackup({ sql, schema = 'lucemoon', ops = 'lucemoon_ops', sto
     return fresh.length;
   }
   async function backup(conn, force) {
-    if (!force && (await q(conn, `SELECT 1 FROM ${ops}.backups WHERE status='ok' AND started_at > $1`, [iso(now() - 20 * 3600000)])).length) return { skipped: true };
+    // the second timer of the night finds the first one's copy; a copy made by hand during the day does not replace the night's
+    if (!force && (await q(conn, `SELECT 1 FROM ${ops}.backups WHERE status='ok' AND started_at > $1`, [iso(now() - 3 * 3600000)])).length) return { skipped: true };
     const id = (await q(conn, `INSERT INTO ${ops}.backups (started_at, status) VALUES ($1,'running') RETURNING id`, [iso()]))[0].id;
     try {
       const { counts, text } = await snapshot(conn);

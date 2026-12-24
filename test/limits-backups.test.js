@@ -62,6 +62,7 @@ test('limits and copies on the shared database', { skip: !PG && 'needs PostgreSQ
     await sql.unsafe(`INSERT INTO ${schema}.emails (to_addr, kind, subject, body, status, next_at, created_at) VALUES ('a@example.com','password_reset','x','/reset#buyer.SECRET','sent','x','x')`);
     const x = await ticket(); const r = await run(x); assert.equal(r.status, 200); first = r.body.path; assert.equal(r.body.papers, 1); assert.equal((await run(x)).status, 403);
     assert.deepEqual((await run(await ticket())).body, { skipped: true }); // the second timer of the night
+    shift += 11 * 3600000; assert.ok((await run(await ticket())).body.path); shift -= 11 * 3600000; // a copy made by hand at noon does not replace the night's
     const text = (await import('node:zlib')).gunzipSync(store.m.get(first)).toString(); assert.ok(!/SECRET|"t":"sessions"|"t":"login_attempts"/.test(text)); assert.ok(text.includes('Türkiyə') || text.includes('ə'));
     assert.equal([...store.m.keys()].filter((k) => k.startsWith('papers/')).length, 1);
 

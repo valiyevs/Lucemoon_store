@@ -6,6 +6,7 @@ import { PHOTOS } from './photos.js';
 import { SCENES } from './scenes.js';
 import { installI18n, setTitle, tr } from './i18n.js';
 import { autoJob } from './3d/auto.js';
+import { bulkPage } from './bulk.js';
 import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
@@ -21,7 +22,7 @@ const date = (s) => { if (!s) return ''; const p = Object.fromEntries(new Intl.D
 
 const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
   too_many_attempts: 'Çox sayda cəhd. 10 dəqiqə sonra yenidən yoxlayın', unauthorized: 'Davam etmək üçün daxil olun', forbidden: 'Bu əməliyyata icazəniz yoxdur', not_found: 'Tapılmadı',
-  seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
+  seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', sku_archived: 'Bu SKU arxivdədir, əvvəlcə məhsulu bərpa edin', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
   empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
   already_member: 'Bu istifadəçi artıq komandadadır', csrf: 'Sorğu rədd edildi, səhifəni yeniləyin', wrong_password: 'Cari parol səhvdir',
   same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', cart_changed: 'Səbətdəki malların stoku dəyişib. Səbəti yoxlayın', payment_closed: 'Bu ödəniş artıq bağlanıb',
@@ -756,7 +757,7 @@ on('/seller', async () => {
     try { await api('PATCH', '/seller/products/' + f.dataset.qe, v); toast('Yadda saxlanıldı'); } catch (err) { toast(err.message); } b.disabled = false; }));
 });
 on('/seller/products', async (q) => {
-  const el = sellerShell('/seller/products', 'Məhsullar', '<a class="btn sm" href="/seller/products/new" data-go="/seller/products/new">' + icon('plus') + ' Yeni məhsul</a>'); if (!el) return;
+  const el = sellerShell('/seller/products', 'Məhsullar', '<span class="actions mt0"><a class="btn ghost sm" href="/seller/products/import" data-go="/seller/products/import">Cədvəllə yüklə</a><a class="btn sm" href="/seller/products/new" data-go="/seller/products/new">' + icon('plus') + ' Yeni məhsul</a></span>'); if (!el) return;
   const list = await api('GET', '/seller/products' + qs({ status: q.status })); const ro = roleIs('accountant') ? 'disabled' : '';
   el.innerHTML = `<div class="toolbar">${selectBar('fs', [['', 'Bütün statuslar'], ['approved', 'Təsdiqlənib'], ['pending', 'Yoxlamada'], ['rejected', 'Rədd edilib'], ['draft', 'Qaralama'], ['archived', 'Arxiv']], q.status || '', 'Status')}<span class="muted grow">${list.length} məhsul</span></div>
     <p class="section-note">Qiyməti və stoku cədvəldə dəyişib xanadan çıxanda yadda saxlanır; bu dəyişikliklər yenidən yoxlamaya getmir.</p>
@@ -780,6 +781,11 @@ async function imageToDataUrl(file) {
   let url = c.toDataURL('image/webp', 0.8); if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.82); // strips EXIF too
   return url;
 }
+on('/seller/products/import', async () => {
+  const el = sellerShell('/seller/products', 'Cədvəllə yüklə'); if (!el) return;
+  if (S.me.seller.status !== 'approved') { el.innerHTML = empty('box', 'Mağazanız hələ təsdiqlənməyib', 'Təsdiqdən sonra məhsulları cədvəllə yükləyə bilərsiniz.', ''); return; }
+  await bulkPage(el, { api, h, toast, icon, ERR, FIELD });
+});
 on('/seller/products/:id', async (q, id) => {
   const isNew = id === 'new';
   const el = sellerShell(isNew ? '/seller/products/new' : '/seller/products', isNew ? 'Yeni məhsul' : 'Məhsulu redaktə et'); if (!el) return;
