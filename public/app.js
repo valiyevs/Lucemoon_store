@@ -11,7 +11,8 @@ import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
 const EMBED = window.__EMBED__ || null; // design preview inside another page: addresses stay in memory
-const DIR = (EMBED && EMBED.dir) || (() => { try { const v = new URLSearchParams(location.search).get('dizayn'); if (v) sessionStorage.setItem('lm_dir', v); return sessionStorage.getItem('lm_dir') === 'b' ? 'b' : 'a'; } catch { return 'a'; } })(); // a: Vitrin, b: Usta
+const DIR = (EMBED && EMBED.dir) || (() => { try { const v = new URLSearchParams(location.search).get('dizayn'); if (v) sessionStorage.setItem('lm_dir', v); const d = sessionStorage.getItem('lm_dir'); return d === 'a' || d === 'b' ? d : 'c'; } catch { return 'c'; } })(); // a: Vitrin, b: Usta, c: Bazar
+const C = DIR === 'c';
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,7 +56,8 @@ const ICONS = {
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/>',
-  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', heart: '<path d="M12 20.3 4.6 13a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 7 0l.4.5.4-.5a4.9 4.9 0 0 1 7 0 4.9 4.9 0 0 1 0 7z"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 6-6 6 6 6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 9.5h7M8.5 12.5h4"/>', tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   cube: '<path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="M3.5 7 12 11.5 20.5 7M12 11.5v10"/>',
   orbit: '<path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="M21 4v5h-5"/>',
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -115,6 +117,12 @@ const clampQty = (n) => Math.max(1, Math.min(999, Math.floor(n) || 1)); // the s
 const S = { me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
 const MOON = '<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span>';
 try { S.px = JSON.parse(localStorage.getItem('em_px') || '{}') || {}; S.cart = (JSON.parse(localStorage.getItem('em_cart') || '[]') || []).filter((i) => i && Number.isInteger(i.productId) && i.qty > 0).map((i) => ({ productId: i.productId, qty: clampQty(i.qty) })); S.lastOrder = JSON.parse(sessionStorage.getItem('em_orders') || '{}') || {}; S.pickup = JSON.parse(localStorage.getItem('em_pickup') || '[]'); } catch {}
+const ids = (k) => { try { return (JSON.parse(localStorage.getItem(k) || '[]') || []).filter(Number.isInteger); } catch { return []; } };
+S.fav = ids('em_fav'); S.seen = ids('em_seen');
+const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const favBtn = (id, cls = '') => { const on = S.fav.includes(id); return `<button type="button" class="favb ${cls}" data-fav="${id}" aria-pressed="${on}" aria-label="Seçilmişlərə at">${icon('heart')}</button>`; };
+function toggleFav(id) { const on = !S.fav.includes(id); S.fav = on ? [id, ...S.fav].slice(0, 200) : S.fav.filter((x) => x !== id); keep('em_fav', S.fav);
+  document.querySelectorAll(`[data-fav="${id}"]`).forEach((b) => b.setAttribute('aria-pressed', String(on))); renderNav(); toast(on ? 'Seçilmişlərə əlavə edildi' : 'Seçilmişlərdən çıxarıldı'); if (current === '/fav' && !on) route(); }
 const inCart = (id) => (S.cart.find((i) => i.productId === id) || { qty: 0 }).qty;
 const ctlIn = (id, stock) => { const q = inCart(id); return !(stock > 0) ? '<button class="add" disabled><span>Bitib</span></button>' : q ? `<span class="stp"><button type="button" data-step="${id}" data-d="-1" aria-label="Azalt">${icon('minus')}</button><b>${q}</b><button type="button" data-step="${id}" data-d="1" aria-label="Artır" ${q >= Math.min(999, stock) ? 'disabled' : ''}>${icon('plus')}</button></span>` : `<button class="add" data-add="${id}">${icon('cart')}<span>Səbətə at</span></button>`; };
 const ctl = (p) => `<div class="cc" data-cc="${p.id}" data-stock="${p.stock}">${ctlIn(p.id, p.stock)}</div>`;
@@ -210,18 +218,19 @@ function transition(update, src) {
 }
 window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => route()); });
 document.addEventListener('click', (e) => {
+  const fv = e.target.closest('[data-fav]'); if (fv) { e.preventDefault(); e.stopPropagation(); toggleFav(+fv.dataset.fav); return; }
   const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); return; }
   const step = e.target.closest('[data-step]'); if (step) { e.preventDefault(); const id = +step.dataset.step, it = S.cart.find((i) => i.productId === id); if (it) { const n = it.qty + +step.dataset.d; if (n < 1) S.cart = S.cart.filter((i) => i !== it); else it.qty = clampQty(n); saveCart(); } return; }
   const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); if (a.closest('#facets.open')) S.keepSheet = true; go(a.dataset.go, a); }
   else { const l = e.target.closest('a[href^="/"]'); if (l && !l.target && !l.hasAttribute('download') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !/\.\w+$/.test(l.pathname)) { e.preventDefault(); go(l.pathname + l.search, l); } }
 });
-$('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); closeMenus(); go('/s?q=' + encodeURIComponent($('#q').value.trim())); });
+$('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); closeMenus(); go((S.scope && $('#q').value.trim() ? '/c/' + S.scope : '/s') + '?q=' + encodeURIComponent($('#q').value.trim())); });
 /* category menu and search suggestions */
 function closeMenus() { const m = $('#mega'), g = $('#sugg'); if (m && !m.hidden) { m.hidden = true; $('.catbtn').setAttribute('aria-expanded', 'false'); document.body.classList.remove('menu-on'); } if (g) g.hidden = true; }
 function openMega() {
   const m = $('#mega'); if (!m || !S.cats.length) return go('/s');
   if (!m.hidden) return closeMenus();
-  closeMenus(); m.innerHTML = `<div class="wrap">${S.cats.map((c) => `<a href="/c/${c.slug}" data-go="/c/${c.slug}">${icon(c.icon)}<span><b>${h(c.name)}</b><small>${(MENU[c.icon] || []).join(', ')}</small></span></a>`).join('')}</div>`;
+  closeMenus(); m.innerHTML = `<div class="wrap">${S.cats.map((c) => `<a href="/c/${c.slug}" data-go="/c/${c.slug}">${C ? pic(CAT_PHOTO[c.icon] || '') || icon(c.icon) : icon(c.icon)}<span><b>${h(c.name)}</b><small>${(MENU[c.icon] || []).join(', ')}</small></span></a>`).join('')}</div>`;
   m.hidden = false; $('.catbtn').setAttribute('aria-expanded', 'true'); document.body.classList.add('menu-on');
 }
 const MENU = { cable: ['VVG-ng', 'NYM', 'PVS'], breaker: ['Avtomat açar', 'UZO', 'Paylayıcı qutu'], socket: ['Rozetka', 'Açar', 'IP44'], bulb: ['E27', 'E14', 'GU10', 'LED panel'], drill: ['Drel', 'Perforator', 'Bolqarka'], meter: ['Multimetr', 'Ampermetr'], solar: ['Panel', 'İnvertor', 'Akkumulyator'], box: ['Montaj qutusu', 'Boru', 'Klemma'] };
@@ -230,10 +239,10 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#mega,.catbtn,.search')) closeMenus(); });
 { let t = 0, seq = 0; const q = $('#q'), g = $('#sugg'); q.addEventListener('focus', () => { if (!$('#mega').hidden) closeMenus(); });
   const run = async () => { const v = q.value.trim(), my = ++seq; if (v.length < 2) { g.hidden = true; return; }
-    const d = await api('GET', '/catalog/products' + qs({ q: v })).catch(() => null); if (!d || my !== seq || document.activeElement !== q) return;
+    let d = await api('GET', '/catalog/products' + qs({ q: v, category: S.scope })).catch(() => null), sc = S.scope; if (d && !d.total && sc) { sc = ''; d = await api('GET', '/catalog/products' + qs({ q: v })).catch(() => null); } if (!d || my !== seq || document.activeElement !== q) return;
     const by = {}; d.items.forEach((p) => { (by[p.category_slug] = by[p.category_slug] || [p.category_name, 0])[1]++; });
     g.innerHTML = d.total ? `${d.items.slice(0, 5).map((p) => `<a href="${ppath(p)}" data-go="${ppath(p)}">${thumb(p)}<span><b>${h(p.title)}</b><small>${specChips(p).map((x) => `<i>${h(x)}</i>`).join('')}</small></span><span class="price">${azn(p.price_qepik)}</span></a>`).join('')}
-      <div class="sgf">${Object.entries(by).slice(0, 3).map(([s, [n, c]]) => `<a class="chip" href="/c/${s}?q=${encodeURIComponent(v)}" data-go="/c/${s}?q=${encodeURIComponent(v)}"><span>${h(n)}</span> <span class="cnt">${c}</span></a>`).join('')}<a class="allr" href="/s?q=${encodeURIComponent(v)}" data-go="/s?q=${encodeURIComponent(v)}">Bütün nəticələr (${d.total})</a></div>`
+      <div class="sgf">${Object.entries(by).slice(0, 3).map(([s, [n, c]]) => `<a class="chip" href="/c/${s}?q=${encodeURIComponent(v)}" data-go="/c/${s}?q=${encodeURIComponent(v)}"><span>${h(n)}</span> <span class="cnt">${c}</span></a>`).join('')}<a class="allr" href="${sc ? '/c/' + sc : '/s'}?q=${encodeURIComponent(v)}" data-go="${sc ? '/c/' + sc : '/s'}?q=${encodeURIComponent(v)}">Bütün nəticələr (${d.total})</a></div>`
       : '<p class="muted">Heç nə tapılmadı. Ölçünü və ya brendi yazın, məsələn: avtomat 16A.</p>';
     g.hidden = false; };
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 160); }); q.addEventListener('focus', () => { if (q.value.trim().length > 1) run(); }); }
@@ -258,7 +267,8 @@ async function route() {
   const q = Object.fromEntries(new URLSearchParams(current.split('?')[1] || ''));
   if (S.v3d) { S.v3d.dispose(); S.v3d = null; } document.body.classList.remove('v3d-lock');
   renderTabbar(); renderCatbar();
-  if (!current.startsWith('/s')) $('#q').value = '';
+  if (!current.startsWith('/s')) $('#q').value = C && current.startsWith('/c/') ? q.q || '' : '';
+  scopeSearch();
   const sk = setTimeout(() => { view.innerHTML = SKELETON; }, 150); // only show the skeleton when loading is noticeable
   for (const [re, fn] of ROUTES) {
     const m = current.match(re);
@@ -280,8 +290,10 @@ const cabinetPath = () => HOME[portal()] || '/login';
 function renderNav() {
   const u = S.me && S.me.user; const n = cartCount();
   const side = portal() === 'admin' ? ['/admin', 'shield', 'Admin paneli'] : portal() === 'seller' ? ['/seller', 'store', 'Satıcı kabineti'] : ['/sell', 'store', 'Satıcı ol'];
+  const nf = S.fav.length, put = portal() === 'seller' ? '/seller/products/new' : '/sell';
   $('#nav').innerHTML = [
-    `<a class="slink" href="${side[0]}" data-go="${side[0]}">${icon(side[1])}<span class="lbl">${side[2]}</span></a>`,
+    C ? `<a class="favl" href="/fav" data-go="/fav" aria-label="Seçilmişlər, ${nf} məhsul">${icon('heart')}<span class="lbl">Seçilmişlər</span>${nf ? `<span class="badge">${nf}</span>` : ''}</a>` : '',
+    C && portal() !== 'admin' ? `<a class="putl" href="${put}" data-go="${put}">${icon('plus')}<span class="lbl">Mal yerləşdir</span></a>` : `<a class="slink" href="${side[0]}" data-go="${side[0]}">${icon(side[1])}<span class="lbl">${side[2]}</span></a>`,
     `<a class="cartpill" href="/cart" data-go="/cart" aria-label="Səbət, ${n} məhsul">${icon('cart')}<span class="lbl">Səbət</span>${n ? `<span class="badge">${n}</span>` : ''}</a>`,
     u ? `<a class="me" href="${cabinetPath()}" data-go="${cabinetPath()}" aria-label="Hesabım: ${h(u.name)}">${h((u.name || '?').trim()[0])}${S.me.unread ? `<span class="badge">${S.me.unread}</span>` : ''}</a><button id="logout" class="iconb" aria-label="Çıxış" title="Çıxış">${icon('logout')}</button>`
       : `<a class="login" href="/login" data-go="/login">${icon('user')}<span class="lbl">Daxil ol</span></a>`
@@ -295,16 +307,20 @@ function renderNav() {
 function renderTabbar() {
   const n = cartCount(); const cab = cabinetPath(); const path = current.split('?')[0];
   const u = S.me && S.me.user; const orders = portal() === 'buyer' ? '/account' : '/track';
-  const items = [['/', 'home', 'Ana səhifə', path === '/'], ['/s', 'grid', 'Kataloq', /^\/(s|c|p|store)\b/.test(path)], ['/cart', 'cart', 'Səbət', /^\/(cart|checkout|pay)/.test(path)],
+  const prof = [cab, portal() === 'admin' ? 'shield' : portal() === 'seller' ? 'store' : 'user', portal() === 'admin' ? 'Admin' : portal() === 'seller' ? 'Mağazam' : 'Profil', /^\/(seller|admin|login|register|sell|account|track|order)/.test(path)];
+  const items = C ? [['/', 'home', 'Ana səhifə', path === '/'], ['/s', 'grid', 'Kataloq', /^\/(s|c|p|store)\b/.test(path)], ['/cart', 'cart', 'Səbət', /^\/(cart|checkout|pay)/.test(path)], ['/fav', 'heart', 'Seçilmişlər', path === '/fav'], prof] : [['/', 'home', 'Ana səhifə', path === '/'], ['/s', 'grid', 'Kataloq', /^\/(s|c|p|store)\b/.test(path)], ['/cart', 'cart', 'Səbət', /^\/(cart|checkout|pay)/.test(path)],
     [orders, 'box', 'Sifarişlər', /^\/(track|order)/.test(path) || (path === '/account')],
     [cab, portal() === 'admin' ? 'shield' : portal() === 'seller' ? 'store' : 'user', portal() === 'admin' ? 'Admin' : portal() === 'seller' ? 'Mağazam' : 'Profil', /^\/(seller|admin|login|register|sell|account\/)/.test(path)]];
-  $('#tabbar').innerHTML = items.map(([p, i, l, on], k) => `<a href="${p}" data-go="${p}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${k === 2 && n ? `<span class="badge">${n}</span>` : ''}${l}</a>`).join('');
+  $('#tabbar').innerHTML = items.map(([p, i, l, on], k) => `<a href="${p}" data-go="${p}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${C && k === 2 ? `<span class="tc">${icon(i)}</span>` : icon(i)}${k === 2 && n ? `<span class="badge">${n}</span>` : C && k === 3 && S.fav.length ? `<span class="badge">${S.fav.length}</span>` : ''}${l}</a>`).join('');
   const fab = $('#cartfab'); if (!fab) return;
-  const show = n > 0 && !/^\/(cart|checkout|pay|order|seller|admin|login|register|account|track|sell)/.test(path);
+  const show = !C && n > 0 && !/^\/(cart|checkout|pay|order|seller|admin|login|register|account|track|sell)/.test(path);
   fab.hidden = !show;
   if (show) { const t = cartTotal(); fab.innerHTML = `<span class="fi">${icon('cart')}</span><span class="ft"><b>${n} məhsul</b>${cartKnown() && t ? ` • ${azn(t)}` : ''}</span><span class="fg">Səbətə keç ${ic('arrow')}</span>`; }
   document.body.classList.toggle('has-fab', show);
 }
+// Bazar: inside a category the search box looks in that category first
+function scopeSearch() { const m = C && current.match(/^\/c\/([^?]+)/), c = m && S.cats.find((x) => x.slug === m[1]); S.scope = c ? c.slug : ''; $('#q').placeholder = c ? `${short(c)}: axtar` : 'Məsələn: avtomat 16A, kabel 3x2.5'; }
+const short = (c) => c.name.split(' və ')[0];
 function renderCatbar() {
   const box = $('#catbar .wrap'); if (!box || !S.cats.length) return;
   const cur = (current.match(/^\/c\/([^?]+)/) || [])[1];
@@ -335,7 +351,12 @@ const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const 
   ${sp.length ? `<div class="sline">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}
   <span class="meta"><a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}</span>
   ${p.stock > 0 && p.stock <= 5 ? `<span class="low">${stockMeta(p)}</span>` : ''}${ctl(p)}</div></article>`; };
-const grid = (items) => `<div class="grid">${items.map(card).join('')}</div>`;
+// Bazar card: picture, price, name, sizes, store. Heart and cart sit on the picture, so two rows fit a phone screen
+const cardC = (p) => { remember(p); const d = off(p), sp = specChips(p); return `<article class="prod pc${p.stock > 0 ? '' : ' gone'}"><div class="pimg">${thumb(p)}${d ? `<span class="disc">−${d}%</span>` : ''}${S.seen.includes(p.id) ? '<span class="seen">Baxmısan</span>' : ''}${favBtn(p.id)}${p.stock > 0 ? ctl(p) : '<span class="outl">Bitib</span>'}</div>
+  <div class="pbody"><div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
+  <a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a>${sp.length ? `<div class="sline">${sp.map((x) => `<span>${h(x)}</span>`).join('')}</div>` : ''}
+  <span class="meta"><a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}</span></div></article>`; };
+const grid = (items) => C ? `<div class="grid gc">${items.map(cardC).join('')}</div>` : `<div class="grid">${items.map(card).join('')}</div>`;
 // list view: the technical values stand in columns, so sizes compare line by line
 function rows(items, defs) {
   const cols = (defs || []).filter((a) => SPEC[a.key] && items.some((p) => p.attrs && p.attrs[a.key] != null && p.attrs[a.key] !== '')).slice(0, 4);
@@ -371,7 +392,17 @@ on('/', async () => {
   const secH = (t, path, l) => `<div class="sec"><h2>${t}</h2>${lnk(path, '', l + ' ' + ic('arrow'))}</div>`;
   const tail = `<section class="sellin">${scene('sell-hero', '(min-width:960px) 50vw, 100vw')}<div><h2>Elektrik malları satırsan?</h2><p>Mağazanı aç, məhsullarını yerləşdir, sifarişləri bir paneldən idarə et. Komissiya yalnız satışdan tutulur.</p>${lnk('/sell', 'btn buy', 'Mağaza aç')}</div></section>
     ${secH('Mağazalar', '/s', 'Bütün məhsullar')}<div class="stores">${d.sellers.map((s) => lnk('/store/' + s.slug, 'sto', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}`)).join('')}</div>`;
-  view.innerHTML = DIR === 'b' ? `<section class="work"><nav class="rail" aria-label="Kateqoriyalar">${d.categories.map((c) => lnk('/c/' + c.slug, '', `${icon(c.icon)}<span>${h(c.name)}</span><small>${c.count}</small>`)).join('')}</nav>
+  if (C) {
+    const all = (await api('GET', '/catalog/products').catch(() => ({ items: [] }))).items, by = {}; all.forEach((p) => (by[p.category_slug] = by[p.category_slug] || []).push(p));
+    const feed = [], hot = new Set(d.featured.slice(0, 5).map((p) => p.id)); for (let i = 0, more = true; more; i++) { more = false; for (const k in by) if (by[k][i]) { more = true; if (!hot.has(by[k][i].id)) feed.push(by[k][i]); } } // one from each category in turn
+    let n = 20; const btn = () => (n < feed.length ? '<div class="actions" style="justify-content:center"><button type="button" class="btn soft" id="fmore">Daha çox göstər</button></div>' : '');
+    view.innerHTML = `<h1 class="vh">Lucemoon: elektrik malları</h1><nav class="cats13" aria-label="Kateqoriyalar">${lnk('/s', 'c13 all', `<span class="cp">${icon('grid')}</span><b>Kataloq</b>`)}${d.categories.map((c) => lnk('/c/' + c.slug, 'c13', `<span class="cp">${pic(CAT_PHOTO[c.icon] || '', '', true) || icon(c.icon)}</span><b>${h(short(c))}</b>`)).join('')}</nav>
+      <div class="slim">${finder}</div>
+      ${secH('Endirimdə olanlar', '/s', 'Hamısı')}<div class="hot13">${grid(d.featured.slice(0, 5))}</div>
+      ${secH('Bütün mallar', '/s', 'Kataloqa keç')}<div id="feed">${grid(feed.slice(0, n))}</div><div id="fm">${btn()}</div>
+      <div class="two">${band('hero-solar', 'Evinə günəş enerjisi', 'Panel, invertor və akkumulyator rəsmi zəmanətlə.', to('solar'), 'Günəş enerjisinə bax', [])}${band('hero-light', 'İşıqlandırma', 'Lampa, panel və projektorlar.', to('bulb'), 'İşıqlara bax', [])}</div>${tail}`;
+    $('#fm').onclick = (e) => { if (!e.target.closest('#fmore')) return; n += 20; $('#feed').innerHTML = grid(feed.slice(0, n)); $('#fm').innerHTML = btn(); };
+  } else view.innerHTML = DIR === 'b' ? `<section class="work"><nav class="rail" aria-label="Kateqoriyalar">${d.categories.map((c) => lnk('/c/' + c.slug, '', `${icon(c.icon)}<span>${h(c.name)}</span><small>${c.count}</small>`)).join('')}</nav>
       <div class="wmain"><h1>Ölçünü seç, malı tap</h1><p class="lead">${d.sellers.length} yoxlanmış mağazadan ${total} məhsul, qiymət və stok yan-yana.</p>${finder}</div>
       ${lnk(to('solar'), 'wpro', `${scene('hero-solar', '320px')}<span><b>Günəş enerjisi</b><small>Panel, invertor, akkumulyator</small></span>`)}</section>${perks}
     ${secH('Endirimdə olanlar', '/s', 'Hamısı')}${rows(d.featured, null)}
@@ -408,31 +439,43 @@ async function listing(q, { category, seller, title }) {
   d.facets.forEach((f) => { if (f.values.every((v) => v.value !== '' && !isNaN(v.value))) f.values.sort((x, y) => x.value - y.value); });
   const QUICK = ['current', 'section', 'base', 'color', 'voltage', 'power', 'device', 'type'], quick = QUICK.map((k) => d.facets.find((f) => f.key === k && f.values.length > 1 && f.values.length <= 14)).find(Boolean) || d.facets.find((f) => f.key !== 'seller_name' && f.values.length > 1);
   const qchips = quick ? `<div class="quick" role="group" aria-label="${h(quick.label)}"><span class="qk">${h(quick.label)}</span>${quick.values.slice(0, 14).map((v) => { const p = self({ [quick.param]: sel(quick.param, v.value).join(',') }); return `<a class="fchip${v.selected ? ' on' : ''}" href="${h(p)}" data-go="${h(p)}">${h(fmtVal(quick, v.value))}</a>`; }).join('')}</div>` : '';
+  // Bazar: on a phone each filter is its own button above the goods, as buyers here know it from classified sites
+  const fname = (f) => { const on = f.values.filter((v) => v.selected); return on.length ? `${h(on.map((v) => fmtVal(f, v.value)).join(', '))}` : h(f.label); };
+  const fbar = C ? `<div class="fbar" role="group" aria-label="Filtrlər"><button type="button" class="fb ico" id="fopen" aria-label="Filtrlər">${icon('tune')}${active.length ? `<i>${active.length}</i>` : ''}</button><button type="button" class="fb${q.min || q.max || q.instock ? ' on' : ''}" data-only="price">Qiymət${icon('chev')}</button>${[...d.facets].sort((x, y) => (y === quick) - (x === quick)).map((f) => `<button type="button" class="fb${f.values.some((v) => v.selected) ? ' on' : ''}" data-only="${h(f.param)}"><span>${fname(f)}</span>${icon('chev')}</button>`).join('')}</div>` : '';
+  const tree = !C || so ? '' : `<nav class="ctree" aria-label="Kateqoriyalar">${category ? `<a href="/s" data-go="/s">${icon('left')}Bütün kateqoriyalar</a><b>${h(heading)}</b>` : S.cats.map((c) => `<a href="/c/${c.slug}${q.q ? '?q=' + encodeURIComponent(q.q) : ''}" data-go="/c/${c.slug}${q.q ? '?q=' + encodeURIComponent(q.q) : ''}">${h(c.name)}</a>`).join('')}</nav>`;
+  const vmb = `<span class="vm" role="group" aria-label="Görünüş"><button type="button" data-vm="grid" aria-pressed="${vm === 'grid'}" aria-label="Şəkilli">${icon('grid')}</button><button type="button" data-vm="list" aria-pressed="${vm === 'list'}" aria-label="Cədvəl">${icon('list')}</button></span>`;
   view.innerHTML = `${crumbs([heading])}${storeHead}
-  <div class="lhead7"><a class="back" href="/s" data-go="${category || seller ? '/s' : '/'}" aria-label="Geri">${icon('back')}</a><h1>${h(heading)} <span class="cnt">(${d.total} məhsul)</span></h1>
+  ${C ? `${so ? '' : `<h1 class="lh13">${h(heading)}</h1>`}${fbar}` : `<div class="lhead7"><a class="back" href="/s" data-go="${category || seller ? '/s' : '/'}" aria-label="Geri">${icon('back')}</a><h1>${h(heading)} <span class="cnt">(${d.total} məhsul)</span></h1>
     <label class="sortl">Sırala:<select id="sort" aria-label="Sıralama">${sortOpts}</select></label>
     <span class="vm" role="group" aria-label="Görünüş"><button type="button" data-vm="grid" aria-pressed="${vm === 'grid'}" aria-label="Şəkilli">${icon('grid')}</button><button type="button" data-vm="list" aria-pressed="${vm === 'list'}" aria-label="Cədvəl">${icon('list')}</button></span></div>${qchips}
-  <div class="mtools"><button class="btn night" id="fopen">${icon('filter')} Filtrlər${active.length ? ` (${active.length})` : ''}</button><select id="sort2" aria-label="Sıralama">${sortOpts}</select></div>
-  <div class="layout"><div class="scrim" id="scrim"></div><aside class="facets" id="facets" aria-label="Filtrlər"><div class="sheet-head"><b>Texniki filtrlər</b>${active.length ? `<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Təmizlə</a>` : ''}<button class="btn ghost sm" id="fclose" aria-label="Bağla">${icon('x')}</button></div>
-    <div class="fgrp"><h4>Qiymət, ₼</h4><form id="pf"><span class="row2"><input name="min" inputmode="decimal" placeholder="Min" aria-label="Minimum qiymət" value="${h(q.min || '')}"><input name="max" inputmode="decimal" placeholder="Maks" aria-label="Maksimum qiymət" value="${h(q.max || '')}"></span>
+  <div class="mtools"><button class="btn night" id="fopen">${icon('filter')} Filtrlər${active.length ? ` (${active.length})` : ''}</button><select id="sort2" aria-label="Sıralama">${sortOpts}</select></div>`}
+  <div class="layout"><div class="scrim" id="scrim"></div><aside class="facets" id="facets" aria-label="Filtrlər">${tree}<div class="sheet-head"><b id="fttl">${C ? 'Filtrlər' : 'Texniki filtrlər'}</b>${active.length ? `<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Təmizlə</a>` : ''}<button class="btn ghost sm" id="fclose" aria-label="Bağla">${icon('x')}</button></div>
+    <div class="fgrp" data-g="price"><h4>Qiymət, ₼</h4><form id="pf"><span class="row2"><input name="min" inputmode="decimal" placeholder="Min" aria-label="Minimum qiymət" value="${h(q.min || '')}"><input name="max" inputmode="decimal" placeholder="Maks" aria-label="Maksimum qiymət" value="${h(q.max || '')}"></span>
     <label class="check"><input type="checkbox" name="instock" ${q.instock ? 'checked' : ''}> Yalnız stokda olanlar</label><button class="btn sm soft block pgo">Tətbiq et</button></form></div>
-    ${d.facets.map((f, i) => `<details class="fgrp" ${i < 4 || f.values.some((v) => v.selected) ? 'open' : ''}><summary>${h(f.label)}${f.unit ? ', ' + h(f.unit) : ''}</summary>${fvals(f)}</details>`).join('')}
+    ${d.facets.map((f, i) => `<details class="fgrp" data-g="${h(f.param)}" ${i < 4 || f.values.some((v) => v.selected) ? 'open' : ''}><summary>${h(f.label)}${f.unit ? ', ' + h(f.unit) : ''}</summary>${fvals(f)}</details>`).join('')}
     <div class="fdone"><button class="btn buy block" id="fdone">${d.total} məhsulu göstər</button></div>
-  </aside><section>
+  </aside><section>${C ? `<div class="ltop"><span class="cntl">${d.total} məhsul</span><label class="sortl">Sırala:<select id="sort" aria-label="Sıralama">${sortOpts}</select></label>${vmb}</div>${qchips}` : ''}
     ${active.length ? `<div class="chips act7">${active.map(([l, p]) => `<a class="chip on" href="${h(p)}" data-go="${h(p)}" aria-label="Filtri götür: ${h(l)}">${h(l)} ${icon('x', 'x')}</a>`).join('')}<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Hamısını təmizlə</a></div>` : ''}
-    ${d.items.length ? `<div id="items">${draw(d.items)}</div>` + (d.items.length < d.total ? '<div class="actions" style="justify-content:center"><button type="button" class="btn soft" id="more">Daha çox göstər</button></div>' : '') : empty('search', 'Heç nə tapılmadı', 'Bir neçə filtri götürün və ya başqa sözlə axtarın. Rus dilində və səhvlə yazılan sözləri də tanıyırıq.', active.length ? `<a class="btn soft" href="${h(clearAll)}" data-go="${h(clearAll)}">Filtrləri təmizlə</a>` : '')}</section></div>`;
-  const sheet = (open) => { $('#facets').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); document.body.classList.toggle('sheet-lock', open); };
-  if (S.keepSheet && mm('(max-width:959px)').matches) { S.keepSheet = false; const f = $('#facets'); f.style.transition = 'none'; sheet(true); void f.offsetWidth; f.style.transition = ''; } else S.keepSheet = false;
+    ${d.items.length ? `<div id="items">${draw(d.items)}</div>` + (d.items.length < d.total ? '<div class="actions" style="justify-content:center"><button type="button" class="btn soft" id="more">Daha çox göstər</button></div>' : '') : empty('search', 'Heç nə tapılmadı', 'Bir neçə filtri götürün və ya başqa sözlə axtarın. Rus dilində və səhvlə yazılan sözləri də tanıyırıq.', C && category && q.q ? `<a class="btn soft" href="/s?q=${encodeURIComponent(q.q)}" data-go="/s?q=${encodeURIComponent(q.q)}">Bütün kataloqda axtar</a>` : active.length ? `<a class="btn soft" href="${h(clearAll)}" data-go="${h(clearAll)}">Filtrləri təmizlə</a>` : '')}</section></div>`;
+  const only = (k) => { S.only = k || ''; const f = $('#facets'); f.classList.toggle('one', !!k); f.querySelectorAll('[data-g]').forEach((g) => { g.classList.toggle('offg', !!k && g.dataset.g !== k); if (k && g.dataset.g === k) g.open = true; }); const g = k && f.querySelector(`[data-g="${CSS.escape(k)}"]`); $('#fttl').textContent = g ? g.querySelector('h4,summary').textContent : C ? 'Filtrlər' : 'Texniki filtrlər'; };
+  const sheet = (open, k = '') => { if (open || !C) only(k); $('#facets').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); document.body.classList.toggle('sheet-lock', open); };
+  if (S.keepSheet && mm('(max-width:959px)').matches) { S.keepSheet = false; const f = $('#facets'); f.style.transition = 'none'; sheet(true, S.only); void f.offsetWidth; f.style.transition = ''; } else S.keepSheet = false;
+  view.querySelectorAll('[data-only]').forEach((b) => (b.onclick = () => sheet(true, b.dataset.only)));
   $('#fopen').onclick = () => sheet(true); $('#fclose').onclick = () => sheet(false); $('#scrim').onclick = () => sheet(false); $('#fdone').onclick = () => sheet(false);
   const more = $('#more'); let shown = d.items.length;
   if (more) more.onclick = async () => { more.disabled = true; const r = await api('GET', '/catalog/products' + qs({ ...params, limit: shown + 120 })); shown = r.items.length; $('#items').innerHTML = draw(r.items); more.disabled = false; if (shown >= r.total) more.remove(); };
   view.querySelectorAll('[data-vm]').forEach((b) => (b.onclick = () => { try { localStorage.setItem('em_view' + (EMBED ? DIR : ''), b.dataset.vm); } catch {} route(); }));
   $('#pf').onchange = () => $('#pf').requestSubmit();
-  $('#sort').onchange = $('#sort2').onchange = (e) => go(self({ sort: e.target.value }));
+  view.querySelectorAll('#sort,#sort2').forEach((x) => (x.onchange = (e) => go(self({ sort: e.target.value }))));
   $('#pf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); if ($('#facets').classList.contains('open')) S.keepSheet = true; go(self({ min: f.get('min'), max: f.get('max'), instock: f.get('instock') ? 1 : '' })); };
 }
 on('/c/:slug', (q, slug) => listing(q, { category: slug }));
 on('/s', (q) => { $('#q').value = q.q || ''; return listing(q, { title: q.q ? 'Axtarış nəticələri' : 'Bütün məhsullar' }); });
+on('/fav', async () => {
+  const list = (await Promise.all(S.fav.map((id) => api('GET', '/catalog/products/' + id).then((r) => r.product).catch(() => null)))).filter(Boolean);
+  setMeta('Seçilmişlər | Lucemoon'); robots(false);
+  view.innerHTML = `<h1 class="lh13">Seçilmişlər</h1>${list.length ? grid(list) : empty('heart', 'Hələ heç nə seçməmisən', 'Bəyəndiyin malın üstündəki ürəyə bas, burada qalsın.', '<a class="btn soft" href="/s" data-go="/s">Kataloqa keç</a>')}`;
+});
 on('/store/:slug', (q, slug) => listing(q, { seller: slug, title: 'Mağaza' }));
 on('/p/:id', async (q, id) => {
   const { product: p, specs, seller, similar } = await api('GET', '/catalog/products/' + parseInt(id, 10));
@@ -442,7 +485,26 @@ on('/p/:id', async (q, id) => {
   const d = off(p); const v3 = can3d(p);
   const dlv = seller.delivery_fee_qepik ? `Çatdırılma ${azn(seller.delivery_fee_qepik)}${seller.free_delivery_from_qepik ? `, ${azn(seller.free_delivery_from_qepik)}-dan pulsuz` : ''}` : 'Pulsuz çatdırılma';
   const left = seller.free_delivery_from_qepik ? `${azn(seller.free_delivery_from_qepik)}-dan pulsuz` : '';
-  view.innerHTML = `${crumbs([p.category_name, '/c/' + p.category_slug], [p.brand_name])}
+  if (C) { S.seen = [p.id, ...S.seen.filter((x) => x !== p.id)].slice(0, 200); keep('em_seen', S.seen); }
+  const gal = `<div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div>`;
+  const sameStore = C ? (await api('GET', '/catalog/products' + qs({ seller: seller.slug })).catch(() => ({ items: [] }))).items.filter((x) => x.id !== p.id && !similar.some((y) => y.id === x.id)).slice(0, 5) : [];
+  const wa = waLink(), waq = wa && `${wa}?text=${encodeURIComponent(`Salam! Bu məhsul haqqında sualım var: ${p.title} (${p.sku})`)}`;
+  const kv = [...specs.map((x) => [x.label, val(x)]), ['Brend', h(p.brand_name)], ['Part nömrəsi', h(p.part_number || p.sku)], ['Zəmanət', p.warranty_months + ' ay'], ['İstehsal ölkəsi', h(p.country)], ...(p.ean ? [['EAN', h(p.ean)]] : [])];
+  const prc = `<div class="bp"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>`;
+  if (C) view.innerHTML = `${crumbs([p.category_name, '/c/' + p.category_slug], [p.brand_name])}
+  <div class="pp13"><div class="pt"><div class="mp">${prc}</div><h1>${h(p.title)}</h1>${favBtn(p.id, 'big')}</div>
+   <div class="pg">${gal}</div>
+   <section class="pcard">${prc}${d ? `<p class="save">${azn(p.compare_at_qepik - p.price_qepik)} qənaət edirsən</p>` : ''}
+    ${p.stock > 0 ? `<div class="sq"><p class="stk ${p.stock <= 5 ? 'warn' : ''}"><i class="dot${p.stock <= 5 ? ' low' : ''}"></i>Stokda: ${p.stock} ədəd</p><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span></div><button class="btn buy" id="add">${icon('cart')}Səbətə at</button>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}
+    ${waq ? `<a class="btn askb" href="${h(waq)}" target="_blank" rel="noopener">${icon('chat')}Sual ver</a>` : ''}</section>
+   <section class="scard"><div class="os">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(seller.rating)}</div>
+    <ul class="terms"><li>${ic('truck')}<span><b>${seller.delivery_fee_qepik ? `Çatdırılma ${azn(seller.delivery_fee_qepik)}` : 'Pulsuz çatdırılma'}</b>${seller.delivery_fee_qepik && left ? `<small>${left}</small>` : ''}</span></li>${seller.pickup_address ? `<li>${ic('store')}<span><b>Özün götür, pulsuz</b><small>${h(seller.pickup_address)}</small></span></li>` : ''}<li>${ic('shield')}<span><b>${p.warranty_months} ay zəmanət</b>${seller.return_policy ? `<small>${h(seller.return_policy)}</small>` : ''}</span></li></ul>
+    <a class="btn soft block" href="/store/${seller.slug}" data-go="/store/${seller.slug}">Mağazaya keç</a></section>
+   <div class="pinf"><dl class="kv">${kv.map(([a, b]) => `<div><dt>${h(a)}</dt><dd>${b}</dd></div>`).join('')}</dl><p class="desc">${sentences(p.description)}</p></div></div>
+  ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${grid(similar.slice(0, 5))}` : ''}
+  ${sameStore.length ? `<div class="sec"><h2>Bu mağazanın malları</h2><a href="/store/${seller.slug}" data-go="/store/${seller.slug}">Hamısı ${ic('arrow')}</a></div>${grid(sameStore)}` : ''}
+  <div class="buybar" id="buybar">${waq ? `<a class="btn askb" href="${h(waq)}" target="_blank" rel="noopener">${icon('chat')}Sual ver</a>` : ''}${p.stock > 0 ? `<button class="btn buy" id="add2">${icon('cart')}Səbətə at</button>` : ''}</div><div class="buybar-gap"></div>`;
+  else view.innerHTML = `${crumbs([p.category_name, '/c/' + p.category_slug], [p.brand_name])}
   <div class="pp12"><div class="gcol"><div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div></div>
    <div class="pinfo"><h1>${h(p.title)}</h1><div class="pmeta"><a href="/s?brand=${encodeURIComponent(p.brand_name)}" data-go="/s?brand=${encodeURIComponent(p.brand_name)}">${h(p.brand_name)}</a><span class="mono">${h(p.part_number || p.sku)}</span></div>
     ${specs.length ? `<dl class="keys">${specs.filter((s) => s.type !== 'bool').slice(0, 6).map((s) => `<div><dt>${h(s.label)}</dt><dd>${val(s)}</dd></div>`).join('')}</dl>` : ''}
@@ -581,7 +643,7 @@ function authPage(p, q) {
     <label>Parol<span class="pwrap"><input name="password" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Daxil ol</button><p id="le" class="small" style="color:var(--bad)" role="alert"></p></form>
     ${SITE.googleClientId && p !== 'admin' ? '<div class="gsso"><span class="or">və ya</span><div id="gbtn"></div></div>' : ''}
-    ${P.reg ? `<p class="small muted" style="text-align:center;margin:14px 0 0">${P.reg[1]} <a href="${P.reg[0]}" data-go="${P.reg[0]}">${P.reg[2]}</a></p>` : ''}</div>
+    ${P.reg ? `<p class="small muted" style="text-align:center;margin:14px 0 0">${P.reg[1]} <a href="${P.reg[0]}" data-go="${P.reg[0]}">${P.reg[2]}</a></p>` : ''}${C && p === 'buyer' ? `<p class="small muted" style="text-align:center;margin:10px 0 0"><span>Hesabsız sifariş vermisən?</span> <a href="/track" data-go="/track">Sifarişi izlə</a></p>` : ''}</div>
     ${p !== 'admin' ? `<nav class="aswitch" aria-label="Kabinetlər"><a href="/login" data-go="/login" class="${p === 'buyer' ? 'on' : ''}">${icon('user')} Alıcı</a><a href="/seller/login" data-go="/seller/login" class="${p === 'seller' ? 'on' : ''}">${icon('store')} Satıcı</a></nav>` : ''}</div>`;
   pwEyes(view);
   $('#lf').onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector('button.btn'); b.disabled = true;
@@ -980,7 +1042,7 @@ window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.
   installI18n();
   if (EMBED && EMBED.prep) await EMBED.prep(); if (EMBED && EMBED.role) await api('POST', '/demo/switch', { email: EMBED.role });
   await loadMe();
-  api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
+  api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); scopeSearch(); }).catch(() => {});
   if (!EMBED && location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1)); // old #/ links keep working
   current = EMBED ? EMBED.start || '/' : location.pathname + location.search;
   document.body.classList.add('v12', 'd-' + DIR);

@@ -1104,3 +1104,31 @@ Object.assign(DICT, {
   "Faiz 0 ilə 50 arasında olmalıdır": ["Процент должен быть от 0 до 50", "The percentage must be between 0 and 50"],
   "Google ilə daxil olsanız, Google-dan yalnız adınızı və e-poçt ünvanınızı alırıq və onları hesabınızı tanımaq üçün istifadə edirik.": ["Если вы входите через Google, мы получаем от Google только ваше имя и адрес почты и используем их, чтобы узнать ваш аккаунт.", "If you sign in with Google, we receive only your name and e-mail address from Google and use them to recognise your account."],
 });
+// design v12, direction "Bazar" (Dec 24)
+Object.assign(DICT, {
+  'Seçilmişlər': ['Избранное', 'Favourites'],
+  'Seçilmişlər | Lucemoon': ['Избранное | Lucemoon', 'Favourites | Lucemoon'],
+  'Seçilmişlər, {n} məhsul': ['Избранное: {0|товар|товара|товаров}', 'Favourites: {0|product|products}'],
+  'Seçilmişlərə at': ['В избранное', 'Add to favourites'],
+  'Seçilmişlərə əlavə edildi': ['Добавлено в избранное', 'Added to favourites'],
+  'Seçilmişlərdən çıxarıldı': ['Удалено из избранного', 'Removed from favourites'],
+  'Hələ heç nə seçməmisən': ['Здесь пока пусто', 'Nothing here yet'],
+  'Bəyəndiyin malın üstündəki ürəyə bas, burada qalsın.': ['Нажмите на сердечко на товаре, и он останется здесь.', 'Tap the heart on a product and it will stay here.'],
+  'Mal yerləşdir': ['Разместить товар', 'List a product'],
+  'Baxmısan': ['Просмотрено', 'Viewed'],
+  'Bütün mallar': ['Все товары', 'All products'],
+  'Lucemoon: elektrik malları': ['Lucemoon: электротовары', 'Lucemoon: electrical goods'],
+  'Mağazaya keç': ['В магазин', 'Go to store'],
+  'Bu mağazanın malları': ['Товары этого магазина', 'More from this store'],
+  'Sual ver': ['Задать вопрос', 'Ask a question'],
+  'Bütün kataloqda axtar': ['Искать во всём каталоге', 'Search the whole catalogue'],
+  'Hesabsız sifariş vermisən?': ['Заказывали без регистрации?', 'Ordered without an account?'],
+  'Kabel: axtar': ['Искать в разделе «Кабель»', 'Search in Cables'],
+  'Avtomatlar: axtar': ['Искать в разделе «Автоматы»', 'Search in Breakers'],
+  'Rozetka: axtar': ['Искать в разделе «Розетки»', 'Search in Sockets'],
+  'İşıqlandırma: axtar': ['Искать в разделе «Освещение»', 'Search in Lighting'],
+  'Elektrik alətləri: axtar': ['Искать в разделе «Электроинструмент»', 'Search in Power tools'],
+  'Ölçü cihazları: axtar': ['Искать в разделе «Измерительные приборы»', 'Search in Meters'],
+  'Günəş: axtar': ['Искать в разделе «Солнце»', 'Search in Solar'],
+  'Montaj aksesuarları: axtar': ['Искать в разделе «Монтаж»', 'Search in Mounting']
+});
