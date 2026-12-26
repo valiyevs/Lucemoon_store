@@ -169,61 +169,61 @@ for (const [br, item, size, pack, price] of [['IEK', 'Qofrə boru', 20, 100, 18]
 }
 
 const SELLERS = [
-  ['Volt Elektrik', 'company', '1402345671', 'AZ21NABZ00000000137010001944', 'Bakı, Nərimanov r., Təbriz küç. 12', '+994501112233', 'approved', 500, 15000, 'Bakı, Nərimanov r., Təbriz küç. 12 (anbar)'],
-  ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, ''],
-  ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 'Sumqayıt, 9-cu mkr., 21'],
-  ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, ''],
-  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 15000, '']
+  ['Volt Elektrik', 'company', '1402345671', 'AZ21NABZ00000000137010001944', 'Bakı, Nərimanov r., Təbriz küç. 12', '+994501112233', 'approved', 500, 15000, 4.8, 'Bakı, Nərimanov r., Təbriz küç. 12 (anbar)'],
+  ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, 4.6, ''],
+  ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 4.7, 'Sumqayıt, 9-cu mkr., 21'],
+  ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, 4.9, ''],
+  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, 0, '']
 ];
 
 // passwords: a map email -> stored PBKDF2 hash (each account its own password), or one plain `password` for tests.
 // An account with neither gets a hash that never matches, so it cannot sign in until a password is set.
 export async function seed(db, { password = null, hashes = {}, iterations = 120000 } = {}) {
   const t = new Date().toISOString();
-  await db.exec('BEGIN');
+  db.exec('BEGIN');
   try {
-    await db.run("INSERT INTO settings (key, value) VALUES ('hold_days','14'), ('vat_bps','1800')");
-    await db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('default', NULL, 1000)");
-    for (const [i, [slug, name, icon, attrs]] of CATS.entries()) {
-      const cid = Number((await db.run('INSERT INTO categories (slug, name, icon, sort) VALUES (?,?,?,?)', [slug, name, icon, i])).lastInsertRowid);
-      for (const [j, [key, label, type, unit, vals, filt, req]] of attrs.entries()) await db.run('INSERT INTO attribute_definitions (category_id, key, label, type, unit, enum_values, filterable, required, sort) VALUES (?,?,?,?,?,?,?,?,?)',
-        [cid, key, label, type, unit, vals ? JSON.stringify(vals) : null, filt, req, j]);
-    }
+    db.run("INSERT INTO settings (key, value) VALUES ('hold_days','7'), ('vat_bps','1800')");
+    db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('default', NULL, 1000)");
+    CATS.forEach(([slug, name, icon, attrs], i) => {
+      const cid = Number(db.run('INSERT INTO categories (slug, name, icon, sort) VALUES (?,?,?,?)', [slug, name, icon, i]).lastInsertRowid);
+      attrs.forEach(([key, label, type, unit, vals, filt, req], j) => db.run('INSERT INTO attribute_definitions (category_id, key, label, type, unit, enum_values, filterable, required, sort) VALUES (?,?,?,?,?,?,?,?,?)',
+        [cid, key, label, type, unit, vals ? JSON.stringify(vals) : null, filt, req, j]));
+    });
     // seller terms chosen 19 Dec 2026: rate per category, 10% for anything else
     for (const [slug, bps] of [['gunes', 400], ['kabel', 500], ['avtomat', 600], ['aletler', 800], ['olcu', 900], ['rozetka', 1000], ['montaj', 1000], ['isiq', 1200]])
-      await db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug=?), ?)", [slug, bps]);
+      db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug=?), ?)", [slug, bps]);
     const users = [['admin@demo.az', 'Platforma admini', 'admin', '+994500000001'], ['alici@demo.az', 'Rəşad Məmmədov', 'buyer', '+994501234567'],
       ...SELLERS.map((s, i) => [`satici${i + 1}@demo.az`, s[0] + ' sahibi', 'seller', s[5]])];
     const ids = {};
     for (const [email, name, role, phone] of users) {
       const hash = hashes[email] || (password ? await hashPassword(password, iterations) : 'locked$');
-      ids[email] = Number((await db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, role, t])).lastInsertRowid);
+      ids[email] = Number(db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, role, t]).lastInsertRowid);
     }
-    for (const [i, [name, lt, voen, iban, addr, phone, status, fee, free, pickup]] of SELLERS.entries()) {
+    SELLERS.forEach(([name, lt, voen, iban, addr, phone, status, fee, free, rating, pickup], i) => {
       const slug = name.toLowerCase().replace(/ş/g, 's').replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-');
-      const sid = Number((await db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, pickup_address, trusted, description, return_policy, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, pickup, i === 0 ? 1 : 0,
-        STORE_ABOUT[i], 'Açılmamış mal 14 gün ərzində qaytarılır.', t])).lastInsertRowid);
-      await db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [sid, ids[`satici${i + 1}@demo.az`], 'owner']);
-    }
-    const catId = Object.fromEntries((await db.all('SELECT id, slug FROM categories')).map((c) => [c.slug, c.id]));
-    const attrId = {}; for (const a of await db.all('SELECT id, category_id, key, type FROM attribute_definitions')) attrId[a.category_id + ':' + a.key] = a;
-    const brandId = async (name) => { const b = await db.get('SELECT id FROM brands WHERE name=?', [name]); return b ? b.id : Number((await db.run('INSERT INTO brands (name) VALUES (?)', [name])).lastInsertRowid); };
+      const sid = Number(db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, rating, pickup_address, trusted, description, return_policy, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, rating, pickup, i === 0 ? 1 : 0,
+        STORE_ABOUT[i], 'Açılmamış mal 14 gün ərzində qaytarılır.', t]).lastInsertRowid);
+      db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [sid, ids[`satici${i + 1}@demo.az`], 'owner']);
+    });
+    const catId = Object.fromEntries(db.all('SELECT id, slug FROM categories').map((c) => [c.slug, c.id]));
+    const attrId = {}; for (const a of db.all('SELECT id, category_id, key, type FROM attribute_definitions')) attrId[a.category_id + ':' + a.key] = a;
+    const brandId = (name) => { const b = db.get('SELECT id FROM brands WHERE name=?', [name]); return b ? b.id : Number(db.run('INSERT INTO brands (name) VALUES (?)', [name]).lastInsertRowid); };
     let n = 0;
     for (const [cat, sellerNo, brand, title, price, old, stock, warranty, country, attrs, part] of P) {
       n++;
-      const pid = Number((await db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, status, created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sellerNo, catId[cat], await brandId(brand), title, describe(cat, attrs, warranty), 'SKU-' + String(n).padStart(4, '0'),
-        part || null, '48' + String(60000000000 + n * 7919).slice(0, 11), Math.round(price * 100), old ? Math.round(old * 100) : null, n % 11 === 0 ? 3 : stock, warranty, country, n === 5 ? 'pending' : 'approved', t, t])).lastInsertRowid);
+      const pid = Number(db.run(`INSERT INTO products (seller_id, category_id, brand_id, title, description, sku, part_number, ean, price_qepik, compare_at_qepik, stock, warranty_months, country, status, created_at, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sellerNo, catId[cat], brandId(brand), title, describe(cat, attrs, warranty), 'SKU-' + String(n).padStart(4, '0'),
+        part || null, '48' + String(60000000000 + n * 7919).slice(0, 11), Math.round(price * 100), old ? Math.round(old * 100) : null, n % 11 === 0 ? 3 : stock, warranty, country, n === 5 ? 'pending' : 'approved', t, t]).lastInsertRowid);
       for (const [k, v] of Object.entries(attrs)) {
         const a = attrId[catId[cat] + ':' + k]; if (!a) throw new Error('seed attr ' + k);
-        await db.run('INSERT INTO product_attribute_values (product_id, attribute_id, num_value, text_value, bool_value) VALUES (?,?,?,?,?)',
+        db.run('INSERT INTO product_attribute_values (product_id, attribute_id, num_value, text_value, bool_value) VALUES (?,?,?,?,?)',
           [pid, a.id, a.type === 'number' ? Number(v) : null, a.type === 'enum' || a.type === 'text' ? String(v) : null, a.type === 'bool' ? (v ? 1 : 0) : null]);
       }
     }
-    await db.run('UPDATE products SET views = 2 + (id * 5) % 7'); // realistic demo traffic for dashboards
-    await db.exec('COMMIT');
-  } catch (e) { await db.exec('ROLLBACK'); throw e; }
+    db.run('UPDATE products SET views = 2 + (id * 5) % 7'); // realistic demo traffic for dashboards
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
 // A few orders through the real API so dashboards are not empty.

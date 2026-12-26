@@ -1,23 +1,11 @@
 {
   "framework": null,
   "installCommand": "npm install",
-  "buildCommand": "npm run build:demo && cp demo/look.html demo/dist/look.html && cp demo/sc.html demo/dist/sc.html && node demo/proto.mjs",
+  "buildCommand": "npm run build:demo && cp demo/look.html demo/dist/look.html",
   "outputDirectory": "demo/dist",
   "cleanUrls": true,
   "trailingSlash": false,
-  "regions": [
-    "fra1"
-  ],
-  "functions": {
-    "api/proxy.js": {
-      "maxDuration": 30
-    }
-  },
   "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "/api/proxy?lmpath=:path*"
-    },
     {
       "source": "/(.*)",
       "destination": "/app"
@@ -51,6 +39,15 @@
     },
     {
       "source": "/(fonts|img|scenes|brand)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/(sql-wasm.js|sql-wasm.wasm|sql-asm.js)",
       "headers": [
         {
           "key": "Cache-Control",

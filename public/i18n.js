@@ -49,14 +49,12 @@ const RULES = [
     const mon = MONTHS[lang][MONTHS.az.indexOf(m[2])];
     const d = lang === 'en' ? `${mon} ${m[1]}` : `${m[1]} ${mon}`;
     return d + (m[3] ? ', ' + m[3] : '') + (m[4] ? ', ' + m[4].slice(2).split(', ').map(core).join(', ') : ''); }],
-  [/^(\d{1,2}) (yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek) (\d{4})$/, (m) => { const mon = MONTHS[lang][MONTHS.az.indexOf(m[2])]; return lang === 'en' ? `${mon} ${m[1]}, ${m[3]}` : `${m[1]} ${mon} ${m[3]}`; }],
   [/^(.+?)( \*|:)$/, (m) => { const t = core(m[1]); return t !== m[1] ? t + m[2] : undefined; }],
   [/^(.+) × (\d+)$/, (m) => core(m[1]) + ' × ' + m[2]],
   // a form error: "Telefon: bu xana düzgün doldurulmayıb"
   [/^(.+?): (\p{Ll}.+)$/u, (m) => { const az = m[2][0].toLocaleUpperCase('az') + m[2].slice(1), t = core(az); return t === az ? undefined : core(m[1]) + ': ' + t[0].toLowerCase() + t.slice(1); }],
-  [/^(Yeni rəy, \d ulduz|Mağaza rəyinizə cavab verdi|Mağaza rəydən şikayət edib|Rəyiniz gizlədildi|Rəyiniz yenidən görünür|Şikayət etdiyiniz rəy gizlədildi|Şikayət etdiyiniz rəy saxlanıldı|Yeni mağaza müraciəti|Mağaza sənəd yüklədi|Yoxlama gözləyən yeni məhsullar|Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
+  [/^(Səbətə at|Sil|Hesabım|Satıcı|Filtri götür|Mağaza dayandırılıb|Müraciət rədd edilib|Səbəb|İzləmə|Çatdırılma|Özün götür|Yoxlama gözləyir|Mağaza statusu|Rol dəyişdi|izləmə|səbəb|satıcı|Satıcılar|Ünvan|Telefon|Status|Rol): (.+)$/, (m) => core(m[1]) + ': ' + core(m[2])],
   [/^Sifariş (EM-[\w-]+)(?:: (.+))?$/, (m) => (lang === 'ru' ? 'Заказ ' : 'Order ') + m[1] + (m[2] ? ': ' + core(m[2]) : '')],
-  [/^(Yeni sifariş|Yeni ödənilmiş sifariş) (EM-[\w-]+)( \(qapıda ödəniş\))?$/, (m) => core(m[1]) + ' ' + m[2] + (m[3] ? (lang === 'ru' ? ' (оплата при получении)' : ' (cash on delivery)') : '')],
   [/^VÖEN (\d+)$/, (m) => (lang === 'ru' ? 'ИНН ' : 'Tax ID ') + m[1]],
   [/^(.+) sahibi$/, (m) => (lang === 'ru' ? 'Владелец: ' : 'Owner: ') + m[1]],
   [/^“(.+)” (rədd edildi|təsdiqləndi və vitrində görünür)(.*)$/, (m) => '“' + core(m[1]) + '” ' + core(m[2]) + (m[3] ? core(m[3].trim()).replace(/^/, ' ') : '')],
@@ -94,9 +92,6 @@ export function tr(s) {
   const t = core(inner);
   return t === inner ? str : m[1] + t + m[3];
 }
-
-// one text in all three languages: a table made in one language is read back in any
-export function inAll(s) { const keep = lang; try { return LANGS.map((l) => { lang = l; return tr(s); }); } finally { lang = keep; } }
 
 /* ---------- DOM layer ---------- */
 const ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-l']; // data-l: a table cell's label on a phone

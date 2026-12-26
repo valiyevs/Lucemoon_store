@@ -54,16 +54,13 @@ export const PAGES = {
     title: 'Qaytarma və zəmanət', desc: 'Lucemoon-da malın qaytarılması və dəyişdirilməsi: mağazanın qaytarma şərti, zəmanət, pulun geri qaytarılması.',
     body: () => `<p class="lead">Hər mağazanın qaytarma şərti məhsul səhifəsində, satıcı bölməsində yazılıb. Mağazaların çoxu açılmamış malı 14 gün ərzində geri qəbul edir.</p>
 <h2>Malı necə qaytarmaq olar</h2>
-<p>Çatdırılandan sonra 14 gün ərzində sifariş səhifəsində “Malı qaytar” düyməsini basın, malı və səbəbi seçin: ${a('/track', 'Sifarişi izlə')}</p>
-<p>Mağaza sorğunu qəbul edəndən sonra malı ona qaytarırsınız. Mağaza malı alandan sonra pul geri verilir.</p>
-<p>Mağaza imtina etsə və ya 3 gün ərzində cavab verməsə, sifariş səhifəsindən platformaya müraciət edə bilərsiniz. Qərarı biz veririk.</p>
-<p>Fikrinizi dəyişmisinizsə, mal açılmamış, tam dəstdə və satış görünüşü pozulmamış olmalıdır.</p>
+<p>Malı satan mağaza ilə əlaqə saxlayın və ya bizə yazın. Sifariş nömrəsini və qaytarma səbəbini bildirin.</p>
+<p>Mal açılmamış, tam dəstdə və satış görünüşü pozulmamış olmalıdır.</p>
 <h2>Qüsurlu mal və zəmanət</h2>
 <p>Qüsurlu malı zəmanət müddətində dəyişdirmək, təmir etdirmək və ya pulunu geri almaq olar. Zəmanət müddəti məhsul səhifəsində göstərilir.</p>
 <p>Qaytarma Azərbaycan Respublikasının “İstehlakçıların hüquqlarının müdafiəsi haqqında” Qanununa uyğun aparılır.</p>
 <h2>Pulun qaytarılması</h2>
 <p>Kartla ödənilən sifarişdə pul həmin karta qaytarılır. Nağd ödənişdə pulu mağaza qaytarır.</p>
-<p>Mal qüsurlu və ya səhv gəlibsə və həmin mağazanın bütün mallarını qaytarırsınızsa, çatdırılma haqqı da qaytarılır.</p>
 <p>Sual yaranarsa: ${a('/contact', 'Əlaqə')}</p>`
   },
   contact: {

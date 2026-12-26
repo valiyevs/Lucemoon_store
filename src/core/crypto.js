@@ -27,7 +27,6 @@ export async function verifyPassword(pw, stored) {
   for (let i = 0; i < bits.length; i++) diff |= bits.charCodeAt(i) ^ hashH.charCodeAt(i);
   return diff === 0;
 }
-export async function sha256(message) { return hex(await subtle.digest('SHA-256', enc.encode(message))); }
 export async function hmac(secret, message) {
   const key = await subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await subtle.sign('HMAC', key, enc.encode(message)));

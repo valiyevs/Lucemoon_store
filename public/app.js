@@ -4,16 +4,12 @@
 import { productArt, categoryArt, TINT, BRAND } from './art.js';
 import { PHOTOS } from './photos.js';
 import { SCENES } from './scenes.js';
-import { installI18n, setTitle, tr } from './i18n.js';
+import { installI18n, setTitle } from './i18n.js';
 import { autoJob } from './3d/auto.js';
-import { bulkPage } from './bulk.js';
-import { buyerReturns, bindReturns, returnsPage, RETURN_ERR } from './returns.js';
-import { buyerReviews, bindReviews, reviewsPage, productReviews, bindProductReviews, rated, REVIEW_ERR } from './reviews.js';
 import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
 const DEMO = !!window.__DEMO_API__;
-const TEST = !DEMO && !!SITE.test; // the test address: real shared database, sample stores, no real money
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,29 +18,20 @@ const pct = (bps) => (bps / 100).toLocaleString('az', { maximumFractionDigits: 2
 const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'];
 const date = (s) => { if (!s) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Baku' }).formatToParts(new Date(s)).map((x) => [x.type, x.value])); return `${p.day} ${MON[p.month - 1]}, ${p.hour}:${p.minute}`; };
 
-const ERR = { ...RETURN_ERR, ...REVIEW_ERR, invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
+const ERR = { invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
   too_many_attempts: 'Çox sayda cəhd. 10 dəqiqə sonra yenidən yoxlayın', unauthorized: 'Davam etmək üçün daxil olun', forbidden: 'Bu əməliyyata icazəniz yoxdur', not_found: 'Tapılmadı',
-  seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', sku_archived: 'Bu SKU arxivdədir, əvvəlcə məhsulu bərpa edin', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
-  empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', payout_below_min: 'Məbləğ minimum ödənişdən azdır, növbəti ödənişə keçir', not_payout_day: 'Bu gün ödəniş günü deyil', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
+  seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
+  empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
   already_member: 'Bu istifadəçi artıq komandadadır', csrf: 'Sorğu rədd edildi, səhifəni yeniləyin', wrong_password: 'Cari parol səhvdir',
   same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', cart_changed: 'Səbətdəki malların stoku dəyişib. Səbəti yoxlayın', payment_closed: 'Bu ödəniş artıq bağlanıb',
-  reset_expired: 'Keçidin vaxtı bitib və ya artıq istifadə olunub. Yenisini istəyin', bad_file: 'Yalnız PDF, JPG və ya PNG faylı yükləyin', file_too_large: 'Fayl 3 MB-dan böyük olmamalıdır', too_large: 'Fayl çox böyükdür',
-  too_many_documents: 'Ən çox 8 sənəd yükləmək olar', documents_locked: 'Mağaza təsdiqləndikdən sonra sənəd silinmir', documents_missing: 'Mağaza VÖEN şəhadətnaməsini hələ yükləməyib', not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', offline: 'Serverlə əlaqə alınmadı, internetinizi yoxlayın', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
-const FIELD = { min_commission: 'Minimum komissiya', min_payout: 'Minimum ödəniş', note: 'Qeyd', body: 'Rəy', reply: 'Cavab', stars: 'Qiymət', items: 'Mallar', file: 'Fayl', current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
+  not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
+const FIELD = { current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
 const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const box = b.field.startsWith('attr_') ? document.querySelector(`[name="${CSS.escape(b.field)}"]`)?.closest('label') : null;
   const f = b.field.startsWith('attr_') ? (box?.textContent && box.firstChild.data?.replace(/ \*$/, '').trim()) || 'Texniki göstərici' : FIELD[b.field] || b.field; return `${f}: ${base[0].toLocaleLowerCase('az')}${base.slice(1)}`; };
 
-// A page can be left before its data arrives. An answer that belongs to a page the visitor has already left is
-// dropped (the promise never settles), so it can't be drawn over the page they are on now. keep: not tied to a page.
-async function api(method, path, body, keep = method !== 'GET') {
-  const nav = S.nav;
-  const [out, err] = await send(method, path, body).then((x) => [x], (e) => [null, e]);
-  if (!keep && nav !== S.nav) return new Promise(() => {});
-  if (err) throw err; return out;
-}
-async function send(method, path, body) {
+async function api(method, path, body) {
   if (DEMO) { const r = await window.__DEMO_API__(method, path, body); if (r.status >= 400) throw Object.assign(new Error(errText(r.body)), { body: r.body, status: r.status }); return r.body; }
-  const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined, credentials: 'same-origin' }).catch(() => { throw Object.assign(new Error(ERR.offline), { body: { error: 'offline' }, status: 503 }); });
+  const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(errText(data)), { body: data, status: res.status });
   return data;
@@ -55,7 +42,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 // small dialog in place of prompt(), which the demo frame blocks
 function ask(title, fields, okLabel = 'Təsdiqlə') {
   const d = $('#dlg'), f = $('#dlgForm');
-  f.innerHTML = `<h3>${h(title)}</h3>${fields.map((x) => x.type === 'check' ? `<label class="check"><input type="checkbox" name="${x.name}" value="true" ${x.checked ? 'checked' : ''}> ${h(x.label)}</label>` : `<label>${h(x.label)}<input name="${x.name}" value="${h(x.value || '')}" ${x.required ? 'required minlength="3"' : ''}></label>`).join('')}
+  f.innerHTML = `<h3>${h(title)}</h3>${fields.map((x) => `<label>${h(x.label)}<input name="${x.name}" value="${h(x.value || '')}" ${x.required ? 'required minlength="3"' : ''}></label>`).join('')}
     <div class="actions"><button class="btn" value="ok">${h(okLabel)}</button><button class="btn ghost" value="cancel" formnovalidate>Bağla</button></div>`;
   d.showModal();
   return new Promise((res) => { d.onclose = () => res(d.returnValue === 'ok' ? Object.fromEntries(new FormData(f)) : null); });
@@ -98,7 +85,7 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.7.8 2.9 2.6 3.5 5.2"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>', check: '<path d="m5 12 5 5 9-10"/>',
-  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   card: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/>', cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v.01M18 15v.01"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', moon: '<path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
@@ -123,7 +110,7 @@ const ava = (name, id = 0) => `<span class="ava" style="background:${AVA[id % AV
 
 /* ---------------------------------------------------------------- state */
 const clampQty = (n) => Math.max(1, Math.min(999, Math.floor(n) || 1)); // the server takes at most 999 of one product
-const S = { nav: 0, me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
+const S = { me: null, cart: [], pickup: [], lastOrder: {}, cats: [], px: {} };
 const MOON = '<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg></span>';
 try { S.px = JSON.parse(localStorage.getItem('em_px') || '{}') || {}; S.cart = (JSON.parse(localStorage.getItem('em_cart') || '[]') || []).filter((i) => i && Number.isInteger(i.productId) && i.qty > 0).map((i) => ({ productId: i.productId, qty: clampQty(i.qty) })); S.lastOrder = JSON.parse(sessionStorage.getItem('em_orders') || '{}') || {}; S.pickup = JSON.parse(localStorage.getItem('em_pickup') || '[]'); } catch {}
 const saveCart = () => { try { localStorage.setItem('em_cart', JSON.stringify(S.cart)); localStorage.setItem('em_pickup', JSON.stringify(S.pickup)); } catch {} renderNav(); };
@@ -203,31 +190,11 @@ function setup3d(p) {
   const esc = (e) => { if (e.key === 'Escape' && g.classList.contains('full')) $('[data-a="full"]', g)?.click(); if (!g.isConnected) document.removeEventListener('keydown', esc); };
   document.addEventListener('keydown', esc);
 }
-async function loadMe() { S.me = await api('GET', '/me', null, true).catch(() => ({ user: null })); renderNav(); }
-
-const feat = (k) => !!(S.me && S.me.features && S.me.features[k]);
-/* New notices without reloading: once a minute the server is asked; a new one shows a message, the count and, when the
-   visitor allowed it and is on another tab, a message of the browser itself. In the in-browser demo nothing comes from outside. */
-const canPing = () => 'Notification' in window && Notification.permission === 'granted';
-async function checkNotices() {
-  if (!S.me || !S.me.user || (document.hidden && !canPing())) return;
-  const was = S.me, me = await api('GET', '/me', null, true).catch(() => null);
-  if (!me || S.me !== was) return; // offline, or signed out or in meanwhile
-  if (!me.user) { S.me = me; return renderNav(); }
-  const fresh = me.latest && me.latest.id > Math.max(S.seenNotice || 0, was.latest ? was.latest.id : 0) ? me.latest : null;
-  S.me = me; renderNav(); if (!fresh) return;
-  S.seenNotice = fresh.id; const text = tr(fresh.text); toast(text);
-  if (document.hidden && canPing()) { try { const n = new Notification('Lucemoon', { body: text, tag: 'lm' + fresh.id, icon: '/brand/favicon.svg' }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* phones allow this only to installed apps */ } }
-  // a list that is on screen is drawn again; a page with a form or an open question is left alone
-  if (/^\/(seller\/orders|seller|account|admin)(\?|$)/.test(current) && !$('#dlg').open && !(document.activeElement && document.activeElement.matches('input,textarea,select'))) { const y = window.scrollY; route().then(() => window.scrollTo(0, y)); }
-}
-if (!DEMO) { setInterval(checkNotices, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNotices(); }); }
+async function loadMe() { S.me = await api('GET', '/me').catch(() => ({ user: null })); renderNav(); }
 
 /* ---------------------------------------------------------------- router */
 let current = '/';
-function go(path, src) { current = path; if (location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => soon(route().then(() => window.scrollTo(0, 0))), src); }
-// the old page stays frozen until a transition's update ends, so a slow answer doesn't hold it: the skeleton shows instead
-const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 200))]);
+function go(path, src) { current = path; if (location.pathname + location.search !== path) history.pushState(null, '', path); transition(() => route().then(() => window.scrollTo(0, 0)), src); }
 window.lmGo = go;
 function transition(update, src) {
   if (!document.startViewTransition || RM.matches || S.v3d) return update(); // a live WebGL canvas can stall the page snapshot
@@ -235,7 +202,7 @@ function transition(update, src) {
   if (img) img.style.viewTransitionName = 'pimg'; S.vtShared = !!img;
   const vt = document.startViewTransition(update); vt.finished.finally(() => { if (img) img.style.viewTransitionName = ''; const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = ''; S.vtShared = false; });
 }
-window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => soon(route())); });
+window.addEventListener('popstate', () => { current = location.pathname + location.search; transition(() => route()); });
 document.addEventListener('click', (e) => {
   const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); e.stopPropagation(); addToCart(+add.dataset.add, 1, add.closest('.prod')); add.classList.add('done'); setTimeout(() => add.classList.remove('done'), 900); return; }
   const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); if (a.closest('#facets.open')) S.keepSheet = true; go(a.dataset.go, a); }
@@ -258,22 +225,17 @@ function setMeta(title, desc = DEF_DESC, path = current) {
 const PUBLIC_PATH = /^\/(?:$|(?:s|sell|about|delivery|returns|contact|offer|privacy)$|(?:c|p|store)\/)/;
 const robots = (ok) => { meta('robots').content = ok ? 'index,follow' : 'noindex'; };
 async function route() {
-  const nav = ++S.nav; clearTimeout(S.sk); S.cv = null;
   S.metaSet = false; robots(PUBLIC_PATH.test(current.split('?')[0]));
   const q = Object.fromEntries(new URLSearchParams(current.split('?')[1] || ''));
   if (S.v3d) { S.v3d.dispose(); S.v3d = null; } document.body.classList.remove('v3d-lock');
   renderTabbar(); renderCatbar();
   if (!current.startsWith('/s')) $('#q').value = '';
-  // only show the skeleton when loading is noticeable, and only where nothing is drawn yet: a cabinet keeps its menu, a ready-made page keeps its text
-  const old = view.firstElementChild, ready = nav === 1 && !DEMO && !current.includes('?') && view.querySelector('h1');
-  const sk = S.sk = setTimeout(() => { if (S.cv) { if (S.cv.isConnected && !S.cv.childNodes.length) S.cv.innerHTML = SKELETON; } else if (!ready && view.firstElementChild === old) view.innerHTML = SKELETON; }, 150);
+  const sk = setTimeout(() => { view.innerHTML = SKELETON; }, 150); // only show the skeleton when loading is noticeable
   for (const [re, fn] of ROUTES) {
     const m = current.match(re);
     if (m) {
       try { await fn(q, ...m.slice(1).map(decodeURIComponent)); }
-      catch (e) { if (nav !== S.nav) return; clearTimeout(sk); robots(false); if (!e.status) console.error(e);
-        view.innerHTML = `<div class="banner bad">${h(e.status ? e.message : ERR.server_error)}</div>`; if (e.status === 401) { await loadMe(); go(loginFor(e.body && e.body.portal) + '?next=' + encodeURIComponent(current)); } }
-      if (nav !== S.nav) return; // the page sent the visitor on to another one
+      catch (e) { robots(false); view.innerHTML = `<div class="banner bad">${h(e.message)}</div>`; if (e.status === 401) { await loadMe(); go(loginFor(e.body && e.body.portal) + '?next=' + encodeURIComponent(current)); } }
       clearTimeout(sk); if (S.vtShared) { const g = $('.gallery .thumb img'); if (g) g.style.viewTransitionName = 'pimg'; }
       if (!S.metaSet) { const t = (view.querySelector('h1') || {}).textContent; setMeta(current === '/' || !t ? 'Lucemoon: elektrik malları marketpleysi' : t.trim() + ' | Lucemoon'); }
       heroMotion(); galleryZoom(); pageview();
@@ -342,10 +304,11 @@ const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const 
   <div class="pbody">${sp.length ? `<div class="spch">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}<a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a>
   <div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
   <a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>
-  <span class="meta">${p.review_count ? `<span class="rt">${icon('star')}${(+p.rating).toFixed(1)} (${p.review_count})</span>` : ''}<span class="sk7">${stockMeta(p)}</span></span>
+  <span class="meta">${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}<span class="sk7">${stockMeta(p)}</span></span>
   <button class="add" data-add="${p.id}" ${p.stock > 0 ? '' : 'disabled'} aria-label="Səbətə at: ${h(p.title)}">${icon('cart')}<span>${p.stock > 0 ? 'Səbətə at' : 'Bitib'}</span></button></div></article>`; };
 const grid = (items) => `<div class="grid">${items.map(card).join('')}</div>`;
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Yol"><a href="/" data-go="/">Ana səhifə</a>${parts.map(([l, p]) => '<span class="sep" aria-hidden="true">/</span>' + (p ? `<a href="${p}" data-go="${p}">${h(l)}</a>` : `<span>${h(l)}</span>`)).join('')}</nav>`;
+const stars = (r) => `<span class="stars" aria-label="Reytinq ${r.toFixed(1)}">${icon('star')} ${r.toFixed(1)}</span>`;
 /* ---------------------------------------------------------------- storefront */
 on('/', async () => {
   const d = await api('GET', '/catalog/home');
@@ -373,7 +336,7 @@ on('/', async () => {
   <div class="duo7">${panel('solar', 'Günəş enerjisi', 'Evinə günəş enerjisi', 'Panellər, invertorlar və akkumulyatorlar rəsmi zəmanətlə.', to('solar'), sol.slice(0, 2), true, 'hero-solar')}
     ${panel('meter', 'Peşəkarlar üçün', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri, bir neçə mağazadan.', to('meter'), [...met.slice(0, 1), ...drl.slice(0, 1)], false, 'cat-drill')}</div>
   <div class="sec"><h2>Təsdiqlənmiş tərəfdaş satıcılar</h2>${lnk('/sell', '', 'Satıcı ol ' + ic('arrow'))}</div>
-  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${rated(s.rating, s.review_count)}${ic('arrow')}`)).join('')}</div>`;
+  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}${ic('arrow')}`)).join('')}</div>`;
 });
 const catHead = (c, n) => { const k = CAT_SCENE[c.icon]; return `<div class="chead${SCENES[k] ? '' : ' nophoto'}" style="--tint:${tint(c.icon)}">${scene(k, '100vw', true) || `<span class="fbimg">${pic(CAT_PHOTO[c.icon] || '', '', true)}</span>`}<div class="cap"><span class="eyebrow">Kateqoriya</span><h1>${h(c.name)}</h1><p>${n} məhsul, bir neçə yoxlanmış mağazadan</p></div></div>`; };
 async function listing(q, { category, seller, title }) {
@@ -391,7 +354,7 @@ async function listing(q, { category, seller, title }) {
   const clearAll = self(Object.fromEntries(Object.keys(q).filter((k) => k !== 'q' && k !== 'sort').map((k) => [k, ''])));
   const so = d.store;
   const storeHead = so ? `<div class="shero">${ava(so.store_name, so.id)}<div class="sh-main"><span class="kicker">Mağaza</span><h1>${h(so.store_name)}</h1>
-    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${so.founder ? '<span class="tag">Təsisçi satıcı</span>' : ''}${rated(so.rating, so.review_count)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${sentences(so.description)}</p>` : ''}</div>
+    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(so.rating)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${sentences(so.description)}</p>` : ''}</div>
     <ul class="sh-terms"><li>${ic('truck')}<span><b>${so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'Pulsuz'}</b>${so.delivery_fee_qepik && so.free_delivery_from_qepik ? `${azn(so.free_delivery_from_qepik)}-dan pulsuz` : 'çatdırılma'}</span></li>${so.pickup_address ? `<li>${ic('store')}<span><b>Özün götür</b>${h(so.pickup_address)}</span></li>` : ''}${so.return_policy ? `<li>${ic('shield')}<span><b>Qaytarma</b>${h(so.return_policy)}</span></li>` : ''}</ul></div>` : '';
   const sortOpts = `<option value="">Uyğunluğa görə</option><option value="price_asc" ${q.sort === 'price_asc' ? 'selected' : ''}>Əvvəlcə ucuz</option><option value="price_desc" ${q.sort === 'price_desc' ? 'selected' : ''}>Əvvəlcə baha</option><option value="new" ${q.sort === 'new' ? 'selected' : ''}>Yeni</option>`;
   const chipF = (f) => f.key !== 'brand' && f.key !== 'seller_name' && f.values.length <= 14;
@@ -422,7 +385,7 @@ on('/c/:slug', (q, slug) => listing(q, { category: slug }));
 on('/s', (q) => { $('#q').value = q.q || ''; return listing(q, { title: q.q ? 'Axtarış nəticələri' : 'Bütün məhsullar' }); });
 on('/store/:slug', (q, slug) => listing(q, { seller: slug, title: 'Mağaza' }));
 on('/p/:id', async (q, id) => {
-  const { product: p, specs, seller, similar, reviews } = await api('GET', '/catalog/products/' + parseInt(id, 10));
+  const { product: p, specs, seller, similar } = await api('GET', '/catalog/products/' + parseInt(id, 10));
   remember(p); similar.forEach(remember);
   setMeta(`${p.title}: ${azn(p.price_qepik)} | Lucemoon`, `${p.title}, ${p.brand_name}. ${String(p.description || '').split(/(?<=\.)\s+/).slice(0, 2).join(' ')} Satıcı: ${p.seller_name}.`, ppath(p));
   const val = (s) => s.type === 'bool' ? (s.value ? 'Bəli' : 'Xeyr') : h(s.value) + (s.unit ? ' ' + h(s.unit) : '');
@@ -432,20 +395,18 @@ on('/p/:id', async (q, id) => {
   <div class="pp7"><div class="gcol"><div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div>
     <div class="gthumbs"><button type="button" class="gt on" data-gt="photo" aria-label="Şəkil">${thumb(p)}<span>Şəkil</span></button>${v3 ? `<button type="button" class="gt" data-gt="3d" aria-label="360° görünüş"><span class="gi">${ic('cube')}</span><span>360° görünüş</span></button>` : ''}
       <div class="gt info"><span class="gi">${ic('shield')}</span><span>${p.warranty_months} ay zəmanət</span></div><div class="gt info"><span class="gi">${ic('truck')}</span><span>${seller.delivery_fee_qepik ? 'Mağazadan çatdırılma' : 'Pulsuz çatdırılma'}</span></div></div></div>
-   <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${p.review_count ? `<a href="#reviews" data-toreviews style="color:inherit">${rated(p.rating, p.review_count)}</a>` : ''}</div><h1>${h(p.title)}</h1>
+   <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${stars(seller.rating)}</div><h1>${h(p.title)}</h1>
     ${specs.length ? `<div class="spills">${specs.slice(0, 4).map((s) => `<span>${h(s.label)}: <b>${val(s)}</b></span>`).join('')}</div>` : ''}
     <div class="buy8"><div class="pricebox"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span><span class="save">−${azn(p.compare_at_qepik - p.price_qepik)}</span>` : ''}<div class="vat">ƏDV daxil, ${p.warranty_months} ay rəsmi zəmanət${p.part_number ? `, part: <span class="mono">${h(p.part_number)}</span>` : ''}</div></div>
     ${p.stock > 0 ? `<div class="qcard"><span class="ql">Say</span><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><button class="btn buy lg" id="add">${icon('cart')} Səbətə at</button><span class="st ${p.stock <= 5 ? 'warn' : 'ok'}">Stokda: ${p.stock} ədəd</span></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}</div>
     <div class="offers">
-      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${rated(seller.rating, seller.review_count)}</span><span class="osm muted">${dlv}</span></span></a>${ic('arrow')}</div>
+      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(seller.rating)}</span><span class="osm muted">${dlv}</span></span></a>${ic('arrow')}</div>
       <ul class="oterms">${seller.pickup_address ? `<li>${ic('store')}<span>Özün götür: <b>${h(seller.pickup_address)}</b></span></li>` : ''}${seller.return_policy ? `<li>${ic('shield')}<span>${h(seller.return_policy)}</span></li>` : ''}</ul></div></div></div>
   <div class="pp7b"><section class="card"><h2>Texniki xüsusiyyətlər</h2><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
       <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></section>
     <section class="card"><h2>Təsvir</h2><p class="desc">${sentences(p.description)}</p></section></div>
-  ${productReviews(p, reviews, { h, date })}
   ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${grid(similar.slice(0, 4))}` : ''}
   ${p.stock > 0 ? `<div class="buybar hide" id="buybar"><span class="price">${azn(p.price_qepik)}</span><button class="btn buy" id="add2">${icon('cart')} Səbətə at</button></div><div class="buybar-gap"></div>` : ''}`;
-  bindProductReviews(view, p, reviews, returnTools()); const toRev = $('[data-toreviews]'); if (toRev) toRev.onclick = (e) => { e.preventDefault(); $('#reviews').scrollIntoView({ behavior: 'smooth' }); };
   const n = $('#qn');
   if (n) { const qty = () => Math.max(1, Math.min(p.stock, parseInt(n.value) || 1)); $('#qm').onclick = () => (n.value = Math.max(1, +n.value - 1)); $('#qp').onclick = () => (n.value = Math.min(p.stock, +n.value + 1)); $('#add').onclick = () => addToCart(p.id, qty(), $('.gallery')); $('#add2').onclick = () => addToCart(p.id, qty(), $('.gallery'));
     if ('IntersectionObserver' in window) { const bb = $('#buybar'); new IntersectionObserver(([e]) => bb.classList.toggle('hide', e.isIntersecting || e.boundingClientRect.top > 0)).observe($('#add')); } else $('#buybar').classList.remove('hide'); }
@@ -489,7 +450,7 @@ on('/checkout', async () => {
   if (d.problems.length) return go('/cart');
   const pickups = d.groups.filter((g) => g.delivery_method === 'pickup').length, allPickup = pickups === d.groups.length;
   view.innerHTML = `${crumbs(['Səbət', '/cart'], ['Rəsmiləşdirmə'])}<div class="head7"><h1>Sifarişin rəsmiləşdirilməsi</h1><span class="secure">${icon('shield')} Təhlükəsiz ödəniş</span></div><form id="co" class="cols7"><div class="stackv">
-    ${DEMO ? '<div class="banner"><span>Demo rejimi: sayt hələ sınaqdadır.</span> <span>Bu sifariş heç bir mağazaya getmir və pul alınmır.</span></div>' : TEST ? '<div class="banner"><span>Sınaq ünvanı: pul alınmır.</span> <span>Sifariş nümunə mağazanın kabinetinə düşür, heç kim mal göndərmir.</span></div>' : ''}
+    ${DEMO ? '<div class="banner"><span>Demo rejimi: sayt hələ sınaqdadır.</span> <span>Bu sifariş heç bir mağazaya getmir və pul alınmır.</span></div>' : ''}
     ${u.id ? '' : '<div class="banner">Qeydiyyatsız da sifariş verə bilərsiniz. <a href="/login?next=/checkout" data-go="/login?next=/checkout">Daxil olsanız</a> sifarişlər hesabınızda saxlanılır.</div>'}
     <section class="card"><h3 class="mt0"><span class="stepn">1</span>Əlaqə məlumatı</h3><div class="row2"><label>Ad, soyad<input name="name" required value="${h(u.name || '')}" autocomplete="name"></label>
     <label>Telefon<input name="phone" required value="${h(u.phone || '+994')}" type="tel" inputmode="tel" autocomplete="tel"></label></div></section>
@@ -526,10 +487,9 @@ function orderHtml(o) {
   ${o.sub_orders.map((so) => { const reached = so.events.map((e) => e.to_status); return `<div class="ocard" style="margin-top:12px"><div class="top2"><div class="store">${ava(so.store_name, so.seller_id || 0)}<b>${h(so.store_name)}</b></div>${st(so.status)}</div>
     <div class="steps" aria-label="Çatdırılma mərhələləri">${flow.map((s) => `<span class="${reached.includes(s) ? 'on' : ''}"><i>${STATUS[s][0]}</i></span>`).join('')}</div>
     <div class="lines">${so.items.map((i) => `<div><span>${h(i.title)} × ${i.qty}</span><span>${azn(i.unit_price_qepik * i.qty)}</span></div>`).join('')}</div>
-    <p class="small muted">${so.delivery_method === 'pickup' ? 'Özün götür: ' + h(so.pickup_address) : '<span>Çatdırılma: ' + (so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'pulsuz') + '</span>'}${so.tracking ? ', izləmə: ' + h(so.tracking) : ''}${so.reject_reason ? ', səbəb: ' + h(so.reject_reason) : ''}, satıcı: ${h(so.seller_phone)}</p>${buyerReturns(o, so, { h, azn, date })}${buyerReviews(o, so, { h, date })}</div>`; }).join('')}
+    <p class="small muted">${so.delivery_method === 'pickup' ? 'Özün götür: ' + h(so.pickup_address) : 'Çatdırılma: ' + (so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'pulsuz')}${so.tracking ? ', izləmə: ' + h(so.tracking) : ''}${so.reject_reason ? ', səbəb: ' + h(so.reject_reason) : ''}, satıcı: ${h(so.seller_phone)}</p></div>`; }).join('')}
   <div class="summary" style="margin-top:4px"><div class="tot" style="margin:0"><span>Cəmi</span><b>${azn(total)}</b></div></div>`;
 }
-const returnTools = () => ({ api, ask, toast, azn, h, date, empty, phoneOf: (n) => S.lastOrder[n] || '', again: route });
 on('/order/:number', async (q, number) => {
   if (q.phone) { history.replaceState(null, '', '/order/' + number); current = '/order/' + number; S.lastOrder[number] = q.phone; } // older links carried the phone
   const phone = S.lastOrder[number] || '';
@@ -538,11 +498,10 @@ on('/order/:number', async (q, number) => {
   const note = (n) => o.sub_orders.some((s) => s.events.some((e) => e.note === n));
   const state = o.status === 'cancelled' ? `<div class="banner bad">${note('payment_failed') ? 'Ödəniş alınmadı, sifariş ləğv edildi. Səbəti yenidən yığıb təkrar cəhd edə bilərsiniz.' : note('payment_expired') ? 'Ödəniş vaxtında edilmədi, sifariş ləğv edildi. Səbəti yenidən yığıb təkrar cəhd edə bilərsiniz.' : `<span>Bu sifariş ləğv edilib.</span>${o.payment && o.payment.refunded_qepik ? ' <span>Ödənilmiş pul karta qaytarılır.</span>' : ''}`}</div>`
     : o.status === 'pending_payment' ? `<div class="banner"><span>Ödəniş gözlənilir. Ödəniş edilməsə, sifariş avtomatik ləğv olunacaq.</span>${o.payment && o.payment.ref ? ` <a href="/pay/${h(o.payment.ref)}" data-go="/pay/${h(o.payment.ref)}">Ödənişə keç</a>` : ''}</div>`
-    : DEMO ? '<div class="banner ok">Demo sifarişi yaradıldı. Mağazaya göndərilmir, yalnız bu brauzerdə görünür.</div>' : TEST ? '<div class="banner ok">Sınaq sifarişi yaradıldı və nümunə mağazanın kabinetinə düşdü.</div>' : '<div class="banner ok">Sifarişiniz qəbul edildi. Statusu bu səhifədə izləyə bilərsiniz.</div>';
+    : DEMO ? '<div class="banner ok">Demo sifarişi yaradıldı. Mağazaya göndərilmir, yalnız bu brauzerdə görünür.</div>' : '<div class="banner ok">Sifarişiniz qəbul edildi. Statusu bu səhifədə izləyə bilərsiniz.</div>';
   view.innerHTML = `<div class="head"><div><span class="kicker">Sifariş</span><h1>${h(o.number)}</h1></div>${canCancel ? '<button class="btn danger sm" id="cancel">Sifarişi ləğv et</button>' : ''}</div>
     ${state}
     ${orderHtml(o)}`;
-  bindReturns(view, returnTools()); bindReviews(view, [o], returnTools());
   if (canCancel) $('#cancel').onclick = async () => { if (!(await ask('Sifariş ləğv edilsin?', [], 'Bəli, ləğv et'))) return; await api('POST', `/orders/${number}/cancel`, { phone }); toast('Sifariş ləğv edildi'); route(); };
 });
 /* info pages: about, delivery, returns, contact, offer, privacy (text in pages.js) */
@@ -578,7 +537,6 @@ function authPage(p, q) {
     <form id="lf"><label>E-poçt<input name="email" type="email" required autocomplete="username" inputmode="email"></label>
     <label>Parol<span class="pwrap"><input name="password" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Daxil ol</button><p id="le" class="small" style="color:var(--bad)" role="alert"></p></form>
-    ${feat('reset') && p !== 'admin' ? `<p class="small" style="text-align:center;margin:12px 0 0"><a href="/forgot?p=${p}" data-go="/forgot?p=${p}">Parolu unutmusunuz?</a></p>` : ''}
     ${SITE.googleClientId && p !== 'admin' ? '<div class="gsso"><span class="or">və ya</span><div id="gbtn"></div></div>' : ''}
     ${P.reg ? `<p class="small muted" style="text-align:center;margin:14px 0 0">${P.reg[1]} <a href="${P.reg[0]}" data-go="${P.reg[0]}">${P.reg[2]}</a></p>` : ''}</div>
     ${p !== 'admin' ? `<nav class="aswitch" aria-label="Kabinetlər"><a href="/login" data-go="/login" class="${p === 'buyer' ? 'on' : ''}">${icon('user')} Alıcı</a><a href="/seller/login" data-go="/seller/login" class="${p === 'seller' ? 'on' : ''}">${icon('store')} Satıcı</a></nav>` : ''}</div>`;
@@ -605,36 +563,13 @@ function googleButton(el, p, q) {
   }).catch(() => { el.textContent = 'Google girişi yüklənmədi'; });
 }
 function pwEyes(root) { root.querySelectorAll('.pwrap .eye').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Parolu gizlət' : 'Parolu göstər'); })); }
-/* Forgotten password: ask for a link, then set a new password with it. */
-const authCard = (p, title, note, inner) => `<div class="authx ${p}">${authSide(p)}<div class="authcard"><div class="ahead"><span class="aico">${icon('key')}</span><span class="kicker">${PORTAL[p].kicker}</span><h1>${title}</h1><p class="muted small">${note}</p></div>${inner}
-    <p class="small muted" style="text-align:center;margin:14px 0 0"><a href="${loginFor(p)}" data-go="${loginFor(p)}">Girişə qayıt</a></p></div></div>`;
-on('/forgot', async (q) => {
-  const p = q.p === 'seller' ? 'seller' : 'buyer'; if (!feat('reset')) return go(loginFor(p));
-  view.innerHTML = authCard(p, 'Parolun bərpası', 'Hesabınızın e-poçtunu yazın, yeni parol üçün keçid göndərək.', `<form id="ff"><label>E-poçt<input name="email" type="email" required autocomplete="username" inputmode="email"></label>
-    <button class="btn block">Keçid göndər</button><p id="fe" class="small" style="color:var(--bad)" role="alert"></p></form>`);
-  $('#ff').onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector('button.btn'); b.disabled = true;
-    try { await api('POST', '/auth/forgot', { email: new FormData(e.target).get('email'), portal: p });
-      e.target.outerHTML = `<div class="banner ok" role="status">Bu e-poçtla hesab varsa, keçid göndərildi. Keçid 1 saat işləyir. Məktub gəlməsə, spam qovluğuna baxın.</div>${TEST ? '<div class="banner"><span>Sınaq ünvanı: məktub hələ poçta getmir.</span> <span>Onu admin rolunda “Məktublar” bölməsində oxuyun.</span></div>' : ''}`; }
-    catch (err) { $('#fe').textContent = err.message; b.disabled = false; } };
-});
-on('/reset', async () => {
-  const m = /^#(buyer|seller)\.([0-9a-f]{64})$/.exec(location.hash); if (m) { S.reset = { p: m[1], token: m[2] }; history.replaceState(null, '', '/reset'); } // the code leaves the address bar at once
-  const t = S.reset; if (!t) return go('/forgot');
-  view.innerHTML = authCard(t.p, 'Yeni parol', 'Yeni parol təyin edəndə bütün cihazlardakı girişlər bağlanır.', `<form id="nf"><label>Yeni parol (ən az 8 simvol)<span class="pwrap"><input name="new_password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
-    <label>Yeni parol təkrar<input name="repeat" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn block">Yadda saxla</button><p id="ne" class="small" style="color:var(--bad)" role="alert"></p></form>`);
-  pwEyes(view);
-  $('#nf').onsubmit = async (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const b = e.target.querySelector('button.btn');
-    if (d.new_password !== d.repeat) { $('#ne').textContent = 'Yeni parollar eyni deyil'; return; } b.disabled = true;
-    try { await api('POST', '/auth/reset', { token: t.token, new_password: d.new_password }); S.reset = null; await loadMe(); go(loginFor(t.p)); toast('Yeni parol təyin olundu, indi daxil olun'); }
-    catch (err) { $('#ne').innerHTML = h(err.message) + (err.status === 410 ? ` <a href="/forgot?p=${t.p}" data-go="/forgot?p=${t.p}">Yeni keçid istə</a>` : ''); b.disabled = false; } };
-});
 on('/login', (q) => authPage('buyer', q));
 on('/seller/login', (q) => authPage('seller', q));
 on('/admin/login', (q) => authPage('admin', q));
 async function logout() { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); }
 on('/register', async () => {
   view.innerHTML = `<div class="authx buyer">${authSide('buyer')}<div class="authcard"><div class="ahead"><span class="aico">${icon('user')}</span><span class="kicker">Alıcı kabineti</span><h1>Qeydiyyat</h1><p class="muted small">Satıcı kimi qeydiyyat üçün <a href="/sell" data-go="/sell">Mağaza aç</a> səhifəsindən istifadə edin.</p></div>
-    ${DEMO ? '<p class="banner small">Demo rejimi: hesab yalnız bu brauzerdə yaranır.</p>' : TEST ? '<p class="banner small">Sınaq ünvanı: başqa yerdə işlətdiyiniz parolu yazmayın.</p>' : ''}<form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+    ${DEMO ? '<p class="banner small">Demo rejimi: hesab yalnız bu brauzerdə yaranır.</p>' : ''}<form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
     <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label><label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Qeydiyyatdan keç</button><p id="re" class="small" style="color:var(--bad)" role="alert"></p></form>
     <p class="small muted" style="text-align:center;margin:14px 0 0">Hesabınız var? <a href="/login" data-go="/login">Daxil ol</a></p></div></div>`;
@@ -664,7 +599,7 @@ function passwordPage(el, mustChange) {
 }
 
 /* ---------------------------------------------------------------- buyer cabinet */
-const BUYER_TABS = [['/account', 'Sifarişlərim', 'box'], ['/account/notifications', 'Bildirişlər', 'bell'], ['/account/security', 'Parol', 'lock']];
+const BUYER_TABS = [['/account', 'Sifarişlərim', 'box'], ['/account/notifications', 'Bildirişlər', 'clock'], ['/account/security', 'Parol', 'lock']];
 function buyerShell(cur, title) {
   if (portal() !== 'buyer') { go('/login?next=' + encodeURIComponent(cur)); return false; }
   const u = S.me.user;
@@ -676,19 +611,12 @@ on('/account', async () => {
   const orders = await api('GET', '/account/orders');
   el.innerHTML = orders.length ? orders.map((o) => `<div class="card" style="margin-bottom:12px"><div class="top2" style="display:flex;justify-content:space-between"><a class="onum" href="/order/${o.number}" data-go="/order/${o.number}">${h(o.number)}</a></div>${orderHtml(o)}</div>`).join('')
     : empty('box', 'Hələ sifariş yoxdur', 'İlk sifarişinizdən sonra statusu burada görəcəksiniz.', '<a class="btn" href="/s" data-go="/s">Kataloqa keç</a>');
-  bindReturns(el, returnTools()); bindReviews(el, orders, returnTools());
 });
-const noticePage = (path, shell, hint) => on(path, async () => {
-  const el = shell(path, 'Bildirişlər'); if (!el) return;
-  const notes = await api('GET', '/notifications'); loadMe();
-  const ask = !DEMO && 'Notification' in window && Notification.permission === 'default';
-  el.innerHTML = (ask ? `<div class="banner" id="pingb"><span>Bu səhifə başqa vərəqdə açıq qalanda da yeni bildirişdən xəbər tutun.</span> <button class="btn ghost sm" id="ping">Brauzer bildirişini aç</button></div>` : '')
-    + (notes.length ? `<div class="card list">${notes.slice(0, 30).map((n) => `<div><span>${n.read ? h(n.text) : `<b>${h(n.text)}</b>`}</span><span class="small muted">${date(n.created_at)}</span></div>`).join('')}</div>` : empty('bell', 'Bildiriş yoxdur', hint));
-  if (ask) $('#ping').onclick = async () => { const p = await Notification.requestPermission().catch(() => 'denied'); const b = $('#pingb'); if (b) b.remove(); toast(p === 'granted' ? 'Brauzer bildirişi açıldı' : 'Brauzer bildirişinə icazə verilmədi'); };
+on('/account/notifications', async () => {
+  const el = buyerShell('/account/notifications', 'Bildirişlər'); if (!el) return;
+  const notes = await api('GET', '/notifications'); await loadMe();
+  el.innerHTML = notes.length ? `<div class="card list">${notes.slice(0, 30).map((n) => `<div><span>${h(n.text)}</span><span class="small muted">${date(n.created_at)}</span></div>`).join('')}</div>` : empty('clock', 'Bildiriş yoxdur', 'Sifarişin statusu dəyişəndə burada görünəcək.');
 });
-noticePage('/account/notifications', buyerShell, 'Sifarişin statusu dəyişəndə burada görünəcək.');
-noticePage('/seller/notifications', (...a) => sellerShell(...a), 'Yeni sifariş və yoxlama nəticəsi burada görünəcək.');
-noticePage('/admin/notifications', (...a) => adminShell(...a), 'Yeni mağaza müraciəti və sənəd burada görünəcək.');
 on('/account/security', async () => { const el = buyerShell('/account/security', 'Parol və təhlükəsizlik'); if (!el) return; passwordPage(el, !!S.me.user.must_change_pw); });
 
 const storeInputs = (s = {}) => `<label>Mağaza adı<input name="store_name" required value="${h(s.store_name)}"></label><label>Hüquqi forma<select name="legal_type"><option value="company">Şirkət (MMC)</option><option value="entrepreneur" ${s.legal_type === 'entrepreneur' ? 'selected' : ''}>Fərdi sahibkar</option></select></label>
@@ -696,33 +624,31 @@ const storeInputs = (s = {}) => `<label>Mağaza adı<input name="store_name" req
       <label>Əlaqə telefonu<input name="contact_phone" value="${h(s.contact_phone || '+994')}" required type="tel" inputmode="tel"></label>`;
 on('/sell', async () => {
   if (portal() === 'seller') return go('/seller');
-  const t = await api('GET', '/seller-terms');
   view.innerHTML = `<section class="sellhero${SCENES['sell-hero'] ? ' withphoto' : ''}">${scene('sell-hero', '100vw', true)}<div><span class="kicker">${icon('store', 'ic')} Satıcılar üçün</span><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p></div><div class="big">4–12%<small>yalnız satışdan komissiya</small></div></section>
-   <div class="cols"><div class="stackv">${t.pilot_left ? `<div class="perk">${ic('star')}<span><b>İlk ${t.pilot_sellers} mağazaya ${t.pilot_days} gün 0% komissiya</b><span>${t.pilot_left} yer qalıb.</span> <span>Sonra 12 ay komissiya 1 faiz bəndi aşağıdır</span></span></div>
-    ` : ''}<div class="perk">${ic('tag')}<span><b>Kateqoriyaya görə 4–12% komissiya</b><span>Yalnız satışdan tutulur, hər məhsul sətri üçün ən azı ${azn(t.min_commission_qepik)}</span></span></div>
-    <div class="perk">${ic('wallet')}<span><b>Həftədə iki dəfə ödəniş</b><span>Çatdırılmadan ${t.hold_days} gün sonra pul açılır, çərşənbə axşamı və cümə günləri bank hesabınıza köçürülür.</span> <span>${azn(t.min_payout_qepik)}-dan az qalıq növbəti ödənişə keçir</span></span></div>
-    <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Yeni mağazada 150 ₼-dan pulsuzdur, həddi kabinetdə dəyişə bilərsiniz</span></div>
+   <div class="cols"><div class="stackv"><div class="perk">${ic('tag')}<span><b>Kateqoriyaya görə 4–12% komissiya</b>Yalnız satışdan tutulur</span></div>
+    <div class="perk">${ic('wallet')}<span><b>Pul balansınıza keçir</b>Çatdırılmadan sonra gözləmə müddəti bitəndə</span></div>
+    <div class="perk">${ic('truck')}<span><b>Öz çatdırılma qiymətiniz</b>Pulsuz çatdırılma həddini siz təyin edirsiniz</span></div>
     <div class="perk">${ic('lock')}<span><b>Ayrıca satıcı kabineti</b>Öz giriş ünvanı, öz parolu; hər işçiyə ayrıca hesab</span></div>
     <p class="small muted">Artıq mağazanız var? <a href="/seller/login" data-go="/seller/login">Satıcı kabinetinə daxil olun</a></p></div>
-    <form id="sf" class="card">${DEMO ? '<div class="banner"><span>Demo rejimi: müraciət hələ heç yerə göndərilmir.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : TEST ? '<div class="banner"><span>Sınaq ünvanı: müraciət ortaq bazaya düşür və admin onu görür.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : ''}<h3>Mağaza sahibinin hesabı</h3>
+    <form id="sf" class="card">${DEMO ? '<div class="banner"><span>Demo rejimi: müraciət hələ heç yerə göndərilmir.</span> <span>Real VÖEN və IBAN yazmayın.</span></div>' : ''}<h3>Mağaza sahibinin hesabı</h3>
       <label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
       <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label>
       <label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
-      <h3>Mağaza</h3>${storeInputs()}<p class="small muted">Bu hesab yalnız satıcı kabinetinə daxil olur; alıcı hesabından ayrıdır.${feat('documents') ? ' Müraciətdən sonra kabinetdə VÖEN şəhadətnaməsini yükləyəcəksiniz.' : ' Sənəd yükləmə növbəti mərhələdədir.'}</p><button class="btn block">Müraciət göndər</button><p id="se" class="small" style="color:var(--bad)" role="alert"></p></form></div>`;
+      <h3>Mağaza</h3>${storeInputs()}<p class="small muted">Bu hesab yalnız satıcı kabinetinə daxil olur; alıcı hesabından ayrıdır. Sənəd yükləmə növbəti mərhələdədir.</p><button class="btn block">Müraciət göndər</button><p id="se" class="small" style="color:var(--bad)" role="alert"></p></form></div>`;
   pwEyes(view);
-  $('#sf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/register-seller', Object.fromEntries(new FormData(e.target))); await loadMe(); go(feat('documents') ? '/seller/store' : '/seller'); toast('Müraciət göndərildi'); } catch (err) { $('#se').textContent = err.message; } };
+  $('#sf').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/auth/register-seller', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/seller'); toast('Müraciət göndərildi'); } catch (err) { $('#se').textContent = err.message; } };
 });
 
 /* ---------------------------------------------------------------- cabinet shell (seller and admin) */
-const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/returns', 'Qaytarmalar', 'back'], ['/seller/reviews', 'Rəylər', 'star'], ['/seller/notifications', 'Bildirişlər', 'bell'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users'], ['/seller/security', 'Parol', 'lock']];
-const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/returns', 'Qaytarmalar', 'back'], ['/admin/reviews', 'Rəylər', 'star'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/notifications', 'Bildirişlər', 'bell'], ['/admin/letters', 'Məktublar', 'mail'], ['/admin/audit', 'Audit', 'file'], ['/admin/security', 'Parol', 'lock']];
+const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users'], ['/seller/security', 'Parol', 'lock']];
+const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/audit', 'Audit', 'file'], ['/admin/security', 'Parol', 'lock']];
 function cabinet(list, cur, who, kicker, title, extra = '', action = '', foot = '') {
   view.innerHTML = `<div class="cab"><nav class="side" aria-label="Kabinet menyusu">${who}<div class="snav">${list.map(([p, l, i]) => `<a href="${p}" data-go="${p}" class="${cur === p ? 'on' : ''}" ${cur === p ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></a>`).join('')}<button type="button" class="sout" data-logout>${icon('logout')}<span>Çıxış</span></button></div>${foot}</nav>
     <section class="cmain"><div class="head7"><div><h1>${h(title)}</h1><span class="muted">${kicker}</span></div>${action}</div>${extra}<div id="cv"></div></section></div>`;
   view.querySelectorAll('[data-logout]').forEach((b) => (b.onclick = logout));
   const on = view.querySelector('.snav a.on'), nav = view.querySelector('.snav'); // phone: the menu is a row that scrolls sideways, so bring the open item into view
   if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - on.offsetWidth) / 2);
-  return S.cv = $('#cv');
+  return $('#cv');
 }
 const R_SELLER = { owner: 'Sahib', manager: 'Menecer', warehouse: 'Anbar', accountant: 'Mühasib' };
 // each role sees only the sections it may use (the server checks the same rules)
@@ -732,14 +658,14 @@ function sellerShell(cur, title, action = '') {
   if (portal() !== 'seller' || !S.me.seller) { go('/seller/login?next=' + encodeURIComponent(cur)); return false; }
   if (S.me.user.must_change_pw && cur !== '/seller/security') { go('/seller/security'); return false; }
   const s = S.me.seller;
-  const banner = s.status === 'pending' ? '<div class="banner">Müraciətiniz yoxlanılır. Təsdiqdən sonra məhsul əlavə edə bilərsiniz.' + (s.needs_voen_document ? ' <a href="/seller/store" data-go="/seller/store">VÖEN şəhadətnaməsini yükləyin</a>' : '') + '</div>' : s.status === 'rejected' ? `<div class="banner bad"><span>Müraciət rədd edilib: ${h(s.reject_reason)}</span>${roleIs('owner') ? ' <a href="/seller/store" data-go="/seller/store">Düzəldib yenidən göndər</a>' : ''}</div>` : s.status === 'suspended' ? `<div class="banner bad">Mağaza dayandırılıb: ${h(s.reject_reason)}</div>` : '';
+  const banner = s.status === 'pending' ? '<div class="banner">Müraciətiniz yoxlanılır. Təsdiqdən sonra məhsul əlavə edə bilərsiniz.</div>' : s.status === 'rejected' ? `<div class="banner bad"><span>Müraciət rədd edilib: ${h(s.reject_reason)}</span>${roleIs('owner') ? ' <a href="/seller/store" data-go="/seller/store">Düzəldib yenidən göndər</a>' : ''}</div>` : s.status === 'suspended' ? `<div class="banner bad">Mağaza dayandırılıb: ${h(s.reject_reason)}</div>` : '';
   if (roleIs('accountant')) action = '';
   return cabinet(sellerTabs(), cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Seller</em></span><span class="store">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span>${R_SELLER[s.member_role] || h(s.member_role)}</span></span></span></div>`, h(s.store_name) + ', ' + (R_SELLER[s.member_role] || h(s.member_role)).toLowerCase(), title, banner, action,
     s.rating ? `<div class="rcard"><span>Mağaza reytinqi</span><b>${(+s.rating).toFixed(1)} ${icon('star')}</b>${s.slug ? `<a href="/store/${s.slug}" data-go="/store/${s.slug}">Vitrinə bax ${ic('arrow')}</a>` : ''}</div>` : '');
 }
 function adminShell(cur, title, action = '') {
   if (portal() !== 'admin') { go('/admin/login?next=' + encodeURIComponent(cur)); return false; }
-  return cabinet(ADMIN_TABS.filter(([p]) => p !== '/admin/letters' || feat('letters')), cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Admin</em></span><span class="store"><span class="ava" style="background:var(--night2)">${icon('shield', 'ic')}</span><span><b>Platforma</b><span>İdarəetmə paneli</span></span></span></div>`, 'Platforma idarəetməsi', title, '', action);
+  return cabinet(ADMIN_TABS, cur, `<div class="who"><span class="sbrand"><img src="brand/lucemoon-logo-dark.svg" alt="Lucemoon" width="123" height="28"><em>Admin</em></span><span class="store"><span class="ava" style="background:var(--night2)">${icon('shield', 'ic')}</span><span><b>Platforma</b><span>İdarəetmə paneli</span></span></span></div>`, 'Platforma idarəetməsi', title, '', action);
 }
 // a commission typed by hand: anything that is not a number from 0 to 50 is an error, never a silent 0% or a deleted rule
 const pctIn = (v) => { const s = String(v).trim().replace(',', '.'), n = Number(s); if (s === '' || !(n >= 0 && n <= 50)) throw new Error('Faiz 0 ilə 50 arasında olmalıdır'); return Math.round(n * 100); };
@@ -770,7 +696,7 @@ on('/seller', async () => {
     try { await api('PATCH', '/seller/products/' + f.dataset.qe, v); toast('Yadda saxlanıldı'); } catch (err) { toast(err.message); } b.disabled = false; }));
 });
 on('/seller/products', async (q) => {
-  const el = sellerShell('/seller/products', 'Məhsullar', '<span class="actions mt0"><a class="btn ghost sm" href="/seller/products/import" data-go="/seller/products/import">Cədvəllə yüklə</a><a class="btn sm" href="/seller/products/new" data-go="/seller/products/new">' + icon('plus') + ' Yeni məhsul</a></span>'); if (!el) return;
+  const el = sellerShell('/seller/products', 'Məhsullar', '<a class="btn sm" href="/seller/products/new" data-go="/seller/products/new">' + icon('plus') + ' Yeni məhsul</a>'); if (!el) return;
   const list = await api('GET', '/seller/products' + qs({ status: q.status })); const ro = roleIs('accountant') ? 'disabled' : '';
   el.innerHTML = `<div class="toolbar">${selectBar('fs', [['', 'Bütün statuslar'], ['approved', 'Təsdiqlənib'], ['pending', 'Yoxlamada'], ['rejected', 'Rədd edilib'], ['draft', 'Qaralama'], ['archived', 'Arxiv']], q.status || '', 'Status')}<span class="muted grow">${list.length} məhsul</span></div>
     <p class="section-note">Qiyməti və stoku cədvəldə dəyişib xanadan çıxanda yadda saxlanır; bu dəyişikliklər yenidən yoxlamaya getmir.</p>
@@ -794,11 +720,6 @@ async function imageToDataUrl(file) {
   let url = c.toDataURL('image/webp', 0.8); if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.82); // strips EXIF too
   return url;
 }
-on('/seller/products/import', async () => {
-  const el = sellerShell('/seller/products', 'Cədvəllə yüklə'); if (!el) return;
-  if (S.me.seller.status !== 'approved') { el.innerHTML = empty('box', 'Mağazanız hələ təsdiqlənməyib', 'Təsdiqdən sonra məhsulları cədvəllə yükləyə bilərsiniz.', ''); return; }
-  await bulkPage(el, { api, h, toast, icon, ERR, FIELD });
-});
 on('/seller/products/:id', async (q, id) => {
   const isNew = id === 'new';
   const el = sellerShell(isNew ? '/seller/products/new' : '/seller/products', isNew ? 'Yeni məhsul' : 'Məhsulu redaktə et'); if (!el) return;
@@ -859,59 +780,21 @@ on('/seller/orders', async (q) => {
     try { await api('POST', `/seller/orders/${b.dataset.so}/status`, { to, ...extra }); toast('Status yeniləndi'); route(); } catch (e) { toast(e.message); }
   }));
 });
-for (const [side, shell] of [['seller', (...a) => sellerShell(...a)], ['admin', (...a) => adminShell(...a)]]) on(`/${side}/returns`, async () => { const el = shell(`/${side}/returns`, 'Qaytarmalar'); if (el) await returnsPage(el, side, returnTools()); });
-for (const [side, shell] of [['seller', (...a) => sellerShell(...a)], ['admin', (...a) => adminShell(...a)]]) on(`/${side}/reviews`, async () => { const el = shell(`/${side}/reviews`, 'Rəylər'); if (el) await reviewsPage(el, side, returnTools()); });
-// opening offer of the first stores, and payout days (dates come as Baku dates)
-const dayOf = (d) => date(d + 'T12:00:00Z').split(',')[0] + ' ' + d.slice(0, 4);
-const bakuDay = (s) => dayOf(new Date(new Date(s).getTime() + 14400000).toISOString().slice(0, 10));
-const pilotLine = (p, cls = 'section-note') => (!p || p.phase === 'over' ? '' : `<p class="${cls}"><b>Təsisçi satıcı №${p.no}</b>: <span>${p.phase === 'free' ? 'komissiya 0%, son tarix' : 'komissiya 1 faiz bəndi aşağıdır, son tarix'}</span> <b>${bakuDay(p.phase === 'free' ? p.free_until : p.discount_until)}</b></p>`);
 const KIND = { sale: 'Satış (komissiya çıxılmaqla)', cod_commission: 'Qapıda ödəniş: platforma komissiyası', payout: 'Bank hesabına ödəniş', refund: 'Geri qaytarma' };
 on('/seller/finance', async () => {
   const el = sellerShell('/seller/finance', 'Maliyyə'); if (!el) return;
   const d = await api('GET', '/seller/finance');
   el.innerHTML = `<div class="kpis">${kpi('Çıxarıla bilən', azn(d.balance.available), 'wallet', 'hl')}${kpi(`Gözləmədə (${d.hold_days} gün)`, azn(d.balance.pending), 'clock')}${kpi('Köçürülür', azn(d.balance.in_transit), 'truck')}${kpi('Ödənilib', azn(d.balance.paid), 'check')}${kpi('Ödənilmiş komissiya', azn(d.commission_total), 'tag', 'acc')}</div>
-    <p class="section-note" style="margin-top:0">Əsas komissiya dərəcəniz: ${pct(d.commission_bps)} (bəzi kateqoriyalarda fərqli ola bilər). Kartla satışın pulu çatdırılmadan ${d.hold_days} gün sonra çıxarıla bilən olur. Qapıda nağd satışlarda komissiya balansdan çıxılır.</p>${pilotLine(d.pilot)}<p class="section-note"><span>Ödəniş günləri çərşənbə axşamı və cümədir.</span> <span>Növbəti ödəniş günü:</span> <b>${dayOf(d.payout_day.next)}</b>. <span>${azn(d.min_payout_qepik)}-dan az qalıq növbəti ödənişə keçir.</span> ${d.commission_bps ? `<span>Hər məhsul sətri üçün minimum komissiya ${azn(d.min_commission_qepik)}.</span>` : ''}</p>${d.balance.held ? `<p class="section-note"><span>Açıq qaytarmalar üzrə saxlanılan məbləğ:</span> <b>${azn(d.balance.held)}</b></p>` : ''}
+    <p class="section-note" style="margin-top:0">Əsas komissiya dərəcəniz: ${pct(d.commission_bps)} (bəzi kateqoriyalarda fərqli ola bilər). Kartla satışın pulu çatdırılmadan ${d.hold_days} gün sonra çıxarıla bilən olur. Qapıda nağd satışlarda komissiya balansdan çıxılır.</p>
     <div class="sec"><h2>Əməliyyatlar</h2></div>${d.entries.length ? `<div class="tcard scroll"><table class="stack"><thead><tr><th>Tarix</th><th>Növ</th><th>Sifariş</th><th class="num">Məbləğ</th><th>Əlçatan</th></tr></thead><tbody>${d.entries.map((e) => `<tr><td data-l="Tarix">${date(e.created_at)}</td><td data-l="Növ">${KIND[e.kind] || e.kind}</td><td data-l="Sifariş">${h(e.number || '')}</td><td data-l="Məbləğ" class="num" style="color:${e.amount_qepik < 0 ? 'var(--bad)' : 'var(--ok)'};font-weight:700">${azn(e.amount_qepik)}</td><td data-l="Əlçatan">${date(e.available_at)}</td></tr>`).join('')}</tbody></table></div>` : empty('wallet', 'Əməliyyat yoxdur', 'İlk satışdan sonra burada görünəcək.')}
     <div class="sec"><h2>Ödənişlər</h2></div>${d.payouts.length ? `<div class="tcard"><table>${d.payouts.map((p) => `<tr><td>#${p.id}</td><td>${date(p.created_at)}</td><td>${st(p.status === 'paid' ? 'succeeded' : 'pending')}</td><td class="num">${azn(p.amount_qepik)}</td></tr>`).join('')}</table></div>` : empty('wallet', 'Hələ ödəniş yoxdur', 'Admin ödəniş yaradanda bank hesabınıza köçürüləcək.')}`;
 });
-/* Papers for the store check: PDF or a photo; large photos are made smaller here, which also drops their hidden data (place, device). */
-const DOC = { voen: 'VÖEN şəhadətnaməsi', registry: 'Dövlət reyestrindən çıxarış', bank: 'Bank rekvizitləri', other: 'Digər sənəd' };
-const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
-const docRow = (d, right = '') => `<div><span>${ic('file')} <a href="/api/documents/${d.id}" target="_blank" rel="noopener">${DOC[d.kind]}</a><br><span class="small muted"><span data-notr>${h(d.name)}</span> · ${kb(d.size)} · <span>${date(d.created_at)}</span></span></span>${right}</div>`;
-async function docToDataUrl(f) {
-  const read = (b) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
-  const fail = (code, status = 400) => { throw Object.assign(new Error(ERR[code]), { status, body: { error: code } }); };
-  if (!f.size) fail('bad_file');
-  if (f.type === 'application/pdf') { if (f.size > 3 * 1048576) fail('file_too_large'); return read(f); }
-  if (!/^image\/(jpeg|png)$/.test(f.type)) fail('bad_file');
-  const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = URL.createObjectURL(f); }); if (!img) fail('bad_file');
-  const k = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
-  for (const q of [0.88, 0.75, 0.6]) { const u = c.toDataURL('image/jpeg', q); if (u.length < 3.9e6) return u; }
-  fail('file_too_large');
-}
-async function documentsCard(el, status) {
-  const list = await api('GET', '/seller/documents'); const locked = ['approved', 'suspended'].includes(status);
-  const box = document.createElement('section'); box.className = 'card'; box.style.cssText = 'max-width:680px;margin-bottom:16px';
-  box.innerHTML = `<h3 class="mt0">Mağazanın sənədləri</h3><p class="section-note">Admin mağazanı təsdiqləməzdən əvvəl VÖEN şəhadətnaməsinə baxır. Sənədləri yalnız siz və platforma admini görür.</p>
-    ${TEST ? '<div class="banner">Sınaq ünvanı: real sənəd yükləməyin.</div>' : ''}
-    ${list.length ? `<div class="list">${list.map((d) => docRow(d, locked ? '' : `<button class="btn ghost sm" data-ddel="${d.id}">Sil</button>`)).join('')}</div>` : ''}
-    ${status === 'suspended' ? '' : `<form id="df"><div class="row2"><label>Sənədin növü<select name="kind">${Object.entries(DOC).map(([k, l]) => `<option value="${k}" ${k === (list.some((d) => d.kind === 'voen') ? 'registry' : 'voen') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label>Fayl (PDF, JPG və ya PNG, 3 MB-dək)<input type="file" name="file" required accept="application/pdf,image/jpeg,image/png"></label></div><button class="btn">Sənədi yüklə</button><p id="de" class="small" style="color:var(--bad)" role="alert"></p></form>`}`;
-  const old = $('#docs'); box.id = 'docs'; if (old) old.replaceWith(box); else el.prepend(box);
-  const again = async () => { await loadMe(); await documentsCard(el, status); if (status === 'pending' && !S.me.seller.needs_voen_document) document.querySelector('.banner a[data-go="/seller/store"]')?.remove(); };
-  const f = $('#df', box); if (f) f.onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(f), file = fd.get('file'), b = $('button.btn', f); b.disabled = true; b.textContent = 'Yüklənir…';
-    try { await api('POST', '/seller/documents', { kind: fd.get('kind'), name: file.name || 'sənəd', file: await docToDataUrl(file) }); toast('Sənəd yükləndi'); await again(); }
-    catch (err) { $('#de', box).textContent = err.message; b.disabled = false; b.textContent = 'Sənədi yüklə'; } };
-  box.querySelectorAll('[data-ddel]').forEach((b) => (b.onclick = async () => { if (!(await ask('Sənəd silinsin?', [], 'Sil'))) return; try { await api('POST', `/seller/documents/${b.dataset.ddel}/remove`); toast('Sənəd silindi'); await again(); } catch (e) { toast(e.message); } }));
-}
 on('/seller/store', async () => {
   const el = sellerShell('/seller/store', 'Mağaza'); if (!el) return;
   const s = await api('GET', '/seller/store');
   if (s.status === 'rejected' && roleIs('owner')) {
     el.innerHTML = `<form id="raf" class="card" style="max-width:680px"><h3 class="mt0">Müraciəti düzəlt</h3>${storeInputs(s)}<button class="btn">Yenidən göndər</button><p id="rae" class="small" style="color:var(--bad)" role="alert"></p></form>`;
     $('#raf').onsubmit = async (e) => { e.preventDefault(); try { await api('PUT', '/seller/apply', Object.fromEntries(new FormData(e.target))); await loadMe(); go('/seller'); toast('Müraciət göndərildi'); } catch (err) { $('#rae').textContent = err.message; } };
-    if (feat('documents')) await documentsCard(el, s.status);
     return;
   }
   el.innerHTML = `<form id="stf" class="card" style="max-width:680px"><div class="store" style="margin-bottom:12px">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><br><span class="small muted">VÖEN ${h(s.voen)}, IBAN ${h(s.iban)}</span></span></div>
@@ -920,7 +803,6 @@ on('/seller/store', async () => {
     <h3>Alıcılar üçün</h3><label>Mağaza haqqında<textarea name="description" rows="3">${h(s.description)}</textarea></label><label>Qaytarma qaydası<textarea name="return_policy" rows="3">${h(s.return_policy)}</textarea></label>
     <button class="btn">Yadda saxla</button><p id="ste" class="small" style="color:var(--bad)" role="alert"></p></form>`;
   $('#stf').onsubmit = async (e) => { e.preventDefault(); try { await api('PUT', '/seller/store', Object.fromEntries(new FormData(e.target))); toast('Yadda saxlanıldı'); } catch (err) { $('#ste').textContent = err.message; } };
-  if (feat('documents') && roleIs('owner', 'manager')) await documentsCard(el, s.status);
 });
 on('/seller/staff', async () => {
   const el = sellerShell('/seller/staff', 'İşçilər'); if (!el) return;
@@ -954,8 +836,7 @@ on('/admin/sellers', async (q) => {
   el.innerHTML = `<div class="toolbar">${selectBar('ss', [['', 'Bütün statuslar'], ...['pending', 'approved', 'rejected', 'suspended'].map((s) => [s, STATUS[s][0]])], q.status || '', 'Status')}<span class="muted grow">${list.length} satıcı</span></div>
   ${list.map((s) => `<div class="ocard"><div class="top2"><span class="store">${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><br><span class="small muted">${s.legal_type === 'company' ? 'Şirkət' : 'Fərdi sahibkar'}, ${s.products} aktiv məhsul</span></span></span>${st(s.status)}</div>
     <dl class="kvs"><div><dt>VÖEN</dt><dd>${h(s.voen)}</dd></div><div><dt>IBAN</dt><dd class="mono">${h(s.iban)}</dd></div><div><dt>Sahib</dt><dd>${h(s.owner_name)}<small>${h(s.owner_email)}</small></dd></div><div><dt>Əlaqə</dt><dd>${h(s.contact_phone)}<small>${h(s.legal_address)}</small></dd></div></dl>
-    ${s.documents ? (s.documents.length ? `<div class="list">${s.documents.map((d) => docRow(d)).join('')}</div>` : '<p class="small muted">Sənəd yüklənməyib</p>') : ''}
-    ${s.reject_reason ? `<p class="small" style="color:var(--bad)">Səbəb: ${h(s.reject_reason)}</p>` : ''}${pilotLine(s.pilot, 'small')}
+    ${s.reject_reason ? `<p class="small" style="color:var(--bad)">Səbəb: ${h(s.reject_reason)}</p>` : ''}
     <div class="actions"><label class="check"><input type="checkbox" data-trust="${s.id}" ${s.trusted ? 'checked' : ''}> Etibarlı (məhsullar yoxlamasız dərc olunur)</label>
       <label class="check">Fərdi komissiya, %<input class="inline" style="width:80px" data-comm="${s.id}" value="${s.commission_bps != null ? s.commission_bps / 100 : ''}" placeholder="—" inputmode="decimal"></label></div>
     <div class="actions">${s.status !== 'approved' ? `<button class="btn sm buy" data-dec="approve" data-id="${s.id}">${icon('check')} Təsdiqlə</button>` : ''}${s.status === 'pending' ? `<button class="btn sm danger" data-dec="reject" data-id="${s.id}">Rədd et</button>` : ''}${s.status === 'approved' ? `<button class="btn sm danger" data-dec="suspend" data-id="${s.id}">Dayandır</button>` : ''}</div></div>`).join('')
@@ -964,20 +845,10 @@ on('/admin/sellers', async (q) => {
   el.querySelectorAll('[data-dec]').forEach((b) => (b.onclick = async () => {
     let body = { decision: b.dataset.dec };
     if (b.dataset.dec !== 'approve') { const r = await ask(b.dataset.dec === 'reject' ? 'Rədd səbəbi' : 'Dayandırma səbəbi', [{ name: 'reason', label: 'Satıcıya göstəriləcək səbəb', required: true }]); if (!r) return; body = { ...body, ...r }; }
-    try { await api('POST', `/admin/sellers/${b.dataset.id}/decision`, body); toast('Yeniləndi'); route(); } catch (e) { toast(e.message); }
+    await api('POST', `/admin/sellers/${b.dataset.id}/decision`, body); toast('Yeniləndi'); route();
   }));
   el.querySelectorAll('[data-trust]').forEach((c) => (c.onchange = async () => { await api('PUT', '/admin/sellers/' + c.dataset.trust, { trusted: c.checked }); toast('Yeniləndi'); }));
   el.querySelectorAll('[data-comm]').forEach((i) => (i.onchange = async () => { try { await api('PUT', '/admin/sellers/' + i.dataset.comm, { commission_bps: i.value.trim() === '' ? null : pctIn(i.value) }); toast('Komissiya yeniləndi'); } catch (e) { toast(e.message); } }));
-});
-const LSTATE = { queued: ['Növbədə', 'warn'], sent: ['Göndərilib', 'ok'], failed: ['Göndərilmədi', 'bad'], kept: ['Göndərilməyib', 'mid'] };
-// a letter's text, with links to this site made clickable (they open in a new tab, like from a mailbox)
-const letterText = (t) => h(t).replace(/https:\/\/[^\s<]+/g, (u) => (u.startsWith(location.origin + '/') ? `<a href="${u}" target="_blank" rel="noopener">${u}</a>` : u)).replace(/\n/g, '<br>');
-on('/admin/letters', async () => {
-  const el = adminShell('/admin/letters', 'Məktublar'); if (!el) return;
-  const d = await api('GET', '/admin/emails');
-  el.innerHTML = `${d.sending ? '' : '<div class="banner">E-poçt xidməti hələ qoşulmayıb: məktublar hazırlanır, amma göndərilmir.</div>'}`
-    + (d.list.length ? d.list.map((m) => `<div class="ocard"><div class="top2"><span><b>${h(m.subject)}</b><br><span class="small muted"><span data-notr>${h(m.to_addr)}</span> · <span>${date(m.created_at)}</span></span></span><span class="st ${LSTATE[m.status][1]}">${LSTATE[m.status][0]}</span></div>${m.body ? `<p class="small" style="margin:12px 0 0;overflow-wrap:anywhere" data-notr>${letterText(m.body)}</p>` : ''}</div>`).join('')
-      : empty('mail', 'Məktub yoxdur', 'Sifariş və parol bərpası məktubları burada görünəcək.'));
 });
 on('/admin/moderation', async () => {
   const el = adminShell('/admin/moderation', 'Moderasiya'); if (!el) return;
@@ -1018,20 +889,17 @@ on('/admin/settings', async () => {
   const el = adminShell('/admin/settings', 'Komissiya və ayarlar'); if (!el) return;
   const s = await api('GET', '/admin/settings');
   el.innerHTML = `<form id="setf" class="card" style="max-width:560px"><div class="row2"><label>Əsas komissiya, %<input name="c" inputmode="decimal" value="${s.default_commission_bps / 100}"></label><label>Gözləmə müddəti, gün<input name="hold" inputmode="numeric" value="${s.hold_days}"></label></div>
-    <div class="row2"><label>Minimum komissiya (sətir), ₼<input name="minc" inputmode="decimal" value="${(s.min_commission_qepik / 100).toFixed(2)}"></label><label>Minimum ödəniş, ₼<input name="minp" inputmode="decimal" value="${(s.min_payout_qepik / 100).toFixed(2)}"></label></div>
-    <p class="small muted"><span>İlk ${s.pilot_sellers} mağazaya ${s.pilot_days} gün 0%: ${s.pilot_left} yer qalıb.</span> <span>Müddət mağaza təsdiqlənən gün başlayır.</span></p>
     <div class="banner">Komissiya qaydası: satıcıya fərdi faiz, sonra kateqoriya faizi, sonra əsas faiz. ƏDV dərəcəsi (${pct(s.vat_bps)}) qiymətlərə daxildir, ayrıca hesablanmır. Gözləmə müddəti çatdırılmadan sonra satıcı pulunun saxlandığı gündür.</div><button class="btn">Yadda saxla</button></form>`;
-  $('#setf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('PUT', '/admin/settings', { default_commission_bps: pctIn(f.get('c')), hold_days: String(f.get('hold')).trim(), min_commission: f.get('minc'), min_payout: f.get('minp') }); toast('Yadda saxlanıldı'); } catch (err) { toast(err.message); } };
+  $('#setf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('PUT', '/admin/settings', { default_commission_bps: pctIn(f.get('c')), hold_days: String(f.get('hold')).trim() }); toast('Yadda saxlanıldı'); } catch (err) { toast(err.message); } };
 });
 on('/admin/payouts', async () => {
   const el = adminShell('/admin/payouts', 'Satıcılara ödənişlər', `<span class="actions mt0"><button class="btn ghost sm" id="rel">${icon('clock')} Gözləməni bitir (test)</button><button class="btn soft sm" id="csv">${icon('file')} Bank faylı (CSV)</button></span>`); if (!el) return;
   const d = await api('GET', '/admin/payouts');
   el.innerHTML = `<textarea id="csvOut" rows="5" hidden readonly style="margin-bottom:12px" aria-label="CSV"></textarea>
-    <p class="section-note" style="margin-top:0"><span>Ödəniş günləri çərşənbə axşamı və cümədir.</span> ${d.payout_day.today ? '<b>Bu gün ödəniş günüdür.</b>' : `<span>Növbəti ödəniş günü:</span> <b>${dayOf(d.payout_day.next)}</b>.`} <span>${azn(d.min_payout_qepik)}-dan az qalıq növbəti ödənişə keçir.</span></p>
     <div class="tcard scroll"><table class="stack"><thead><tr><th>Mağaza</th><th class="num">Çıxarıla bilən</th><th class="num">Gözləmədə</th><th class="num">Köçürülür</th><th></th></tr></thead><tbody>${d.sellers.map((s) => `<tr><td data-l="Mağaza"><b>${h(s.store_name)}</b><br><span class="small muted">${h(s.iban)}</span></td><td data-l="Çıxarıla bilən" class="num"><b>${azn(s.available)}</b></td><td data-l="Gözləmədə" class="num">${azn(s.pending)}</td><td data-l="Köçürülür" class="num">${azn(s.in_transit)}</td>
-    <td data-l="">${s.available >= d.min_payout_qepik && s.available > 0 ? `<button class="btn sm" data-po="${s.id}">Ödəniş yarat</button>` : s.available > 0 ? '<span class="small muted">Növbəti ödənişə keçir</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
+    <td data-l="">${s.available > 0 ? `<button class="btn sm" data-po="${s.id}">Ödəniş yarat</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="sec"><h2>Ödənişlər</h2></div>${d.payouts.length ? `<div class="tcard"><table class="stack"><tbody>${d.payouts.map((p) => `<tr><td data-l="Ödəniş">#${p.id} ${h(p.store_name)}</td><td data-l="Tarix">${date(p.created_at)}</td><td data-l="Status">${p.status === 'paid' ? st('succeeded') : '<span class="st warn">Bank köçürməsi gözlənilir</span>'}</td><td data-l="Məbləğ" class="num"><b>${azn(p.amount_qepik)}</b></td><td data-l="">${p.status === 'approved' ? `<button class="btn sm buy" data-paid="${p.id}">Ödənildi</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('wallet', 'Hələ ödəniş yoxdur', 'Çıxarıla bilən balansı olan satıcıya “Ödəniş yarat” ilə başlayın.')}`;
-  el.querySelectorAll('[data-po]').forEach((b) => (b.onclick = async () => { const off = !d.payout_day.today; if (off && !(await ask('Bu gün ödəniş günü deyil. Ödəniş yenə də yaradılsın?', [], 'Bəli, yarat'))) return; try { await api('POST', '/admin/payouts', { seller_id: +b.dataset.po, ...(off ? { off_day: true } : {}) }); toast('Ödəniş yaradıldı'); route(); } catch (e) { toast(e.message); } }));
+  el.querySelectorAll('[data-po]').forEach((b) => (b.onclick = async () => { try { await api('POST', '/admin/payouts', { seller_id: +b.dataset.po }); toast('Ödəniş yaradıldı'); route(); } catch (e) { toast(e.message); } }));
   el.querySelectorAll('[data-paid]').forEach((b) => (b.onclick = async () => { await api('POST', `/admin/payouts/${b.dataset.paid}/paid`); toast('Ödənildi kimi qeyd edildi'); route(); }));
   $('#rel').onclick = async () => { await api('POST', '/admin/release-holds'); toast('Gözləmədəki məbləğlər əlçatan oldu'); route(); };
   $('#csv').onclick = async () => { const r = await api('GET', '/admin/payouts/export'); const t = $('#csvOut'); t.hidden = false; t.value = r.csv; t.select(); try { await navigator.clipboard.writeText(r.csv); toast('CSV kopyalandı'); } catch { toast('CSV aşağıdadır'); } };
@@ -1047,19 +915,19 @@ on('/admin/audit', async () => {
 // an API error in a button handler that has no message place of its own still reaches the user
 window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.status && e.reason.body) { e.preventDefault(); toast(e.reason.message); } });
 (async () => {
-  if (DEMO || TEST) {
+  if (DEMO) {
     const bar = $('#demoBar');
-    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} ${DEMO ? 'Demo' : 'Sınaq'}</span><span class="grow muted">${DEMO ? 'Hər şey bu brauzerdə işləyir' : 'Ortaq baza: hamı eyni sifarişləri görür'}</span>
+    bar.innerHTML = `<div class="wrap"><span class="chip">${icon('moon')} Demo</span><span class="grow muted">Hər şey bu brauzerdə işləyir</span>
       <select id="roleSel" aria-label="Demo rolu"><option value="">Rolu seç…</option>${DEMO_ROLES.map(([e, l]) => `<option value="${e}">${h(l)}</option>`).join('')}</select>
-      <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button>${DEMO ? `<button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button>` : ''}</div>`;
+      <button id="trackBtn" aria-label="Sifarişi izlə">${icon('search')}</button><button id="reset" aria-label="Demonu sıfırla" title="Sıfırla">${icon('refresh')}</button></div>`;
     $('#roleSel').onchange = async (e) => { const v = e.target.value; e.target.value = ''; if (!v) return;
       const r = await api('POST', '/demo/switch', { email: v }); await loadMe(); go(HOME[r.portal]); toast('Rol dəyişdi: ' + DEMO_ROLES.find((x) => x[0] === v)[1]); };
     $('#trackBtn').onclick = () => go('/track');
-    if (DEMO) $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
+    $('#reset').onclick = async () => { await window.__DEMO_RESET__(); S.cart = []; saveCart(); await loadMe(); go('/'); toast('Demo ilkin vəziyyətə qaytarıldı'); };
   }
   installI18n();
   await loadMe();
-  api('GET', '/catalog/categories', null, true).then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
+  api('GET', '/catalog/categories').then((c) => { S.cats = c; renderCatbar(); }).catch(() => {});
   if (location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1)); // old #/ links keep working
   current = location.pathname + location.search;
   const wa = waLink(), wf = $('#wafab'); if (wa && wf) { wf.href = wa; wf.hidden = false; }

@@ -2,10 +2,11 @@
 // plus sitemap.xml and robots.txt, so search engines and link previews see real content and data
 // (schema.org JSON-LD) without running the app. In the browser the app takes over the page as usual.
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createApp, migrate } from '../src/core/app.js';
 import { seed } from '../src/core/seed.js';
-import { openDb } from '../src/db/node-sqlite.js';
+import { wrapSqlJs } from '../src/db/sqljs.js';
 import { PHOTOS } from '../public/photos.js';
 import { PAGES } from '../public/pages.js';
 
@@ -19,7 +20,8 @@ const cut = (s, n = 158) => { s = String(s).replace(/\s+/g, ' ').trim(); return 
 
 export async function prerender(out, shell, site) {
   site = site.replace(/\/$/, '');
-  const db = openDb(); await migrate(db); await seed(db, { hashes: {} });
+  const SQL = await createRequire(import.meta.url)('sql.js')();
+  const db = wrapSqlJs(new SQL.Database()); migrate(db); await seed(db, { hashes: {} });
   const app = createApp({ db });
   const get = async (p) => { const [path, qs = ''] = p.split('?'); const r = await app.handle({ method: 'GET', path, query: Object.fromEntries(new URLSearchParams(qs)), body: {}, raw: '', headers: {} }); return r.body; };
   const photo = (p) => (PHOTOS.has(slugify(p.title)) ? `${site}/img/p/${slugify(p.title)}.webp` : `${site}/brand/og.png`);
@@ -123,7 +125,7 @@ export async function prerender(out, shell, site) {
     title: 'Mağazanı Lucemoon-da aç: 4–12% komissiya | Lucemoon',
     desc: 'Elektrik malları satırsınız? Lucemoon-da mağaza açın: kateqoriyaya görə 4–12% komissiya yalnız satışdan, ayrıca satıcı kabineti, sifariş və ödəniş uçotu.',
     data: [crumbsLd([['Ana səhifə', '/'], ['Mağaza aç', '/sell']])],
-    body: `<nav><a href="/">Ana səhifə</a> / Mağaza aç</nav><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p><ul><li>Kateqoriyaya görə 4–12% komissiya, yalnız satışdan tutulur, hər məhsul sətri üçün ən azı 0.10 ₼</li><li>Pul çatdırılmadan 14 gün sonra açılır, çərşənbə axşamı və cümə günləri köçürülür</li><li>Ayrıca satıcı kabineti: məhsullar, sifarişlər, maliyyə, işçilər</li></ul>`
+    body: `<nav><a href="/">Ana səhifə</a> / Mağaza aç</nav><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p><ul><li>Kateqoriyaya görə 4–12% komissiya, yalnız satışdan tutulur</li><li>Ayrıca satıcı kabineti: məhsullar, sifarişlər, maliyyə, işçilər</li></ul>`
   });
 
   const today = new Date().toISOString().slice(0, 10);

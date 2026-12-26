@@ -16,7 +16,7 @@ test('form errors are translated whole, in both languages', async () => {
   globalThis.document ??= { documentElement: {}, querySelectorAll: () => [], body: null };
   for (const l of ['ru', 'en']) {
     try { setLang(l); } catch { /* there is no page to redraw here */ }
-    for (const t of ['Telefon: bu xana düzgün doldurulmayıb', 'Ünvan: bu xana mütləqdir', 'Keçirici: bu xana mütləqdir', 'SKU: bu SKU artıq var', 'Fayl: yalnız PDF, JPG və ya PNG faylı yükləyin', 'Texniki göstərici: bu xana mütləqdir'])
+    for (const t of ['Telefon: bu xana düzgün doldurulmayıb', 'Ünvan: bu xana mütləqdir', 'Keçirici: bu xana mütləqdir', 'SKU: bu SKU artıq var', 'Texniki göstərici: bu xana mütləqdir'])
       assert.doesNotMatch(tr(t), /[əğışç]|xana|faylı/, `${l}: ${tr(t)}`);
   }
 });

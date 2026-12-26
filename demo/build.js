@@ -1,36 +1,31 @@
 // Builds the self-contained browser demo into demo/dist (no server needed).
 // Needs the dev dependency sql.js: `npm install` once, then `npm run build:demo`.
-// `npm run build:server` builds the same site for the hosted API instead: no database in the browser, /api goes to
-// api/proxy.js. Outside Vercel's production environment it is marked as the test address.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname, out = join(root, 'demo/dist');
-const SERVER = process.argv.includes('--server');
-const sqlDist = SERVER ? '' : join(dirname(createRequire(import.meta.url).resolve('sql.js')));
+const sqlDist = join(dirname(createRequire(import.meta.url).resolve('sql.js')));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-if (!SERVER) {
 cpSync(join(root, 'src/core'), join(out, 'core'), { recursive: true });
-// each account's password comes from its LM_PASS_* variable; only the hashes go into the site
+{ // each account's password comes from its LM_PASS_* variable; only the hashes go into the site
   const { hashesFromEnv } = await import('../src/core/seed-passwords.js'); const { hashPassword } = await import('../src/core/crypto.js');
   const { hashes, skipped } = await hashesFromEnv(process.env, hashPassword);
   writeFileSync(join(out, 'core/seed-hashes.js'), `export const SEED_HASHES = ${JSON.stringify(hashes)};\n`);
   console.log('passwords set for', Object.keys(hashes).length, 'accounts' + (skipped.length ? '; not set (account locked): ' + skipped.join(', ') : ''));
-mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/sqljs.js'));
-cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));
-for (const f of ['sql-wasm.js', 'sql-wasm.wasm', 'sql-asm.js']) cpSync(join(sqlDist, f), join(out, f));
 }
-for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'finish.css', 'i18n.js', 'i18n-dict.js', 'bulk.js', 'xlsx.js', 'returns.js', 'reviews.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
+mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/sqljs.js'));
+for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'finish.css', 'i18n.js', 'i18n-dict.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
+cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));
 cpSync(join(root, 'public/fonts'), join(out, 'fonts'), { recursive: true });
 cpSync(join(root, 'public/img'), join(out, 'img'), { recursive: true });
 cpSync(join(root, 'public/3d'), join(out, '3d'), { recursive: true });
 cpSync(join(root, 'public/brand'), join(out, 'brand'), { recursive: true });
+for (const f of ['sql-wasm.js', 'sql-wasm.wasm', 'sql-asm.js']) cpSync(join(sqlDist, f), join(out, f));
 let html = readFileSync(join(root, 'public/index.html'), 'utf8');
-if (!SERVER) html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Navy and amber design with a crescent-in-bulb logo, a photo hero of a lit living room, white product cards with amber add-to-cart buttons, a 360° product viewer, dark navy seller and admin sidebars and mobile bottom navigation, in Azerbaijani with a working Russian and English switch, similar to a modern multi-vendor e-commerce app.">')
+html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Navy and amber design with a crescent-in-bulb logo, a photo hero of a lit living room, white product cards with amber add-to-cart buttons, a 360° product viewer, dark navy seller and admin sidebars and mobile bottom navigation, in Azerbaijani with a working Russian and English switch, similar to a modern multi-vendor e-commerce app.">')
   .replace('<script type="module" src="app.js"></script>', '<script type="module" src="boot.js"></script>\n<script type="module" src="app.js"></script>');
-if (SERVER && process.env.VERCEL_ENV !== 'production') writeFileSync(join(out, 'site-config.js'), readFileSync(join(out, 'site-config.js'), 'utf8').replace('export const SITE = {', 'export const SITE = {\n  test: true,').replace(/googleClientId: '[^']*'/, "googleClientId: ''")); // Google sign-in is allowed only from the live address
-if (process.env.GOOGLE_CLIENT_ID && !(SERVER && process.env.VERCEL_ENV !== 'production')) { // Vercel variable wins over site-config.js
+if (process.env.GOOGLE_CLIENT_ID) { // Vercel variable wins over site-config.js
   const f = join(out, 'site-config.js');
   writeFileSync(f, readFileSync(f, 'utf8').replace(/googleClientId: '[^']*'/, `googleClientId: ${JSON.stringify(process.env.GOOGLE_CLIENT_ID.trim())}`));
 }

@@ -25,7 +25,7 @@ if (process.argv.includes('--reset') && existsSync(DB_FILE)) await rm(DB_FILE);
 await import('node:fs').then((fs) => fs.mkdirSync(join(DB_FILE, '..'), { recursive: true }));
 const fresh = !existsSync(DB_FILE);
 const db = openDb(DB_FILE);
-await migrate(db);
+migrate(db);
 const app = createApp({ db, googleVerify: googleVerifier(), googleClientId: process.env.GOOGLE_CLIENT_ID || SITE.googleClientId });
 if (fresh) { const { hashes, skipped } = await hashesFromEnv(process.env, hashPassword); if (skipped.length) console.log('No password set, account locked:', skipped.join(', ')); await seed(db, { hashes }); const n = await seedOrders(app); console.log('Seeded sample data, orders:', n.join(', ')); }
 
