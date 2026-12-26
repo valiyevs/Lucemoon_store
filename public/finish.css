@@ -46,9 +46,9 @@ tbody tr:hover td{background:#F8FAFD}
  #view:has(>.hero7){padding-top:0}.hero7 .actions .btn{flex:1 1 0;padding:0 12px}}
 @media(min-width:900px){
  .hero7{display:flex;align-items:center;min-height:468px}
- .hero7 .hpic{position:absolute;inset:0;min-height:0}
- .hero7 .hpic img{object-position:50% 74%!important}
- .hero7 .hpic::after{background:linear-gradient(90deg,var(--night) 0,rgb(15 33 71/.96) 26%,rgb(15 33 71/.72) 44%,rgb(15 33 71/.12) 68%,rgb(15 33 71/0) 80%)}
+ .hero7 .hpic{position:absolute;inset:0 0 0 34%;min-height:0}
+ .hero7 .hpic img{object-position:50% 58%!important}
+ .hero7 .hpic::after{background:linear-gradient(90deg,var(--night) 0,rgb(15 33 71/.82) 16%,rgb(15 33 71/.38) 36%,rgb(15 33 71/0) 58%)}
  .hero7 .hcopy{margin:0;padding:48px 56px 84px;max-width:660px}
  .hero7 h1{font-size:clamp(40px,3.9vw,52px);line-height:1.08;margin:20px 0 16px}
  .hero7 p{font-size:17px;color:#D5DEF2}}
@@ -63,8 +63,8 @@ tbody tr:hover td{background:#F8FAFD}
 /* home: categories */
 .cat7{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
 .cat7 .cimg{width:100%;height:auto;aspect-ratio:16/10;border-radius:0;background:linear-gradient(180deg,#fff,var(--tint,#EEF2F8))}
-.cat7 .cimg img{width:auto;height:88%;max-width:78%;transition:transform .35s var(--ease)}
-.cat7 .cimg svg{height:78%}
+.cat7 .cimg{position:relative}
+.cat7 .cimg img,.cat7 .cimg svg{position:absolute;inset:7% 0;width:100%;height:86%;object-fit:contain;transition:transform .35s var(--ease)}
 .cat7 .ct{padding:12px 14px 14px;border-top:1px solid var(--line)}
 .cat7 b{font-size:14px}
 .cat7:hover{border-color:var(--line2);box-shadow:var(--sh3);transform:translateY(-2px)}
@@ -141,7 +141,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .chead p{color:#D5DEF2;font-size:14.5px}
 @media(min-width:960px){.chead{min-height:196px;margin-bottom:20px}.chead .cap{padding:32px 40px}}
 .lhead7 h1{font-weight:700}
-.lhead7 .lt{flex:1;font:600 17px/1.25 var(--display)}
+.lhead7 .lt{flex:1;font:700 19px/1.25 var(--display)}.lhead7 .lt .cnt{font:500 14px var(--text);color:var(--mute)}
 @media(min-width:960px){.lhead7.slim{justify-content:flex-end;margin:0 0 14px}.lhead7.slim .lt{visibility:hidden}}
 @media(max-width:959px){.lhead7{background:rgb(244 246 250/.96)}}
 .facets h4{font-weight:700}
@@ -214,7 +214,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 /* ------------------------------------------------ sign-in: photo with the reasons beside the form */
 .aside8{display:none}
 .authcard{border-top:0;border:1px solid var(--line);border-radius:20px;box-shadow:var(--sh3)}
-.authx.admin .authcard{background:#fff}
+.authx.seller .authcard,.authx.admin .authcard{border-top-color:var(--line);background:#fff}
 .ahead .kicker{color:var(--mute);font-weight:500}
 @media(min-width:960px){
  .authx:not(.admin){max-width:980px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 0;margin-top:16px}
@@ -248,7 +248,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 /* ------------------------------------------------ cabinets */
 @media(min-width:960px){
  .cab{margin-top:-24px}
- .side{box-shadow:none}
+ .side{box-shadow:none;overflow:visible}
  .side::before{content:"";position:absolute;top:0;bottom:0;right:100%;width:50vw;background:var(--night)}
  .side a.on{box-shadow:none;background:rgb(255 255 255/.13)}
  .side a.on::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--buy)}
