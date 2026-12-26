@@ -11,7 +11,7 @@
   "cat-meter":   { "ids": ["1553873002-785d775854c9", "1710194572710-bbd92a2d3f9c"], "alt": "Kleşşi ampermetr", "pos": "50% 36%" },
   "cat-solar":   { "ids": ["1694327671725-e2a81cda3436", "1780445392792-556e5609c5ab"], "alt": "Damda günəş panelləri", "pos": "50% 50%" },
   "cat-box":     { "ids": ["1768321911048-46171ac7d425", "1759916569063-8ee7eb32035e"], "alt": "Montaj qutuları və borular", "pos": "50% 50%" },
-  "promo-light": { "ids": ["1771350724115-32843b961c45", "1552862750-746b8f6f7f25"], "alt": "Asma lampa divarı işıqlandırır", "pos": "50% 40%" },
+  "promo-light": { "ids": ["1771350724115-32843b961c45", "1552862750-746b8f6f7f25"], "alt": "Asma lampa divarı işıqlandırır", "pos": "50% 30%" },
   "promo-store": { "ids": ["1631856954655-966f97d809de", "1774273177331-4c19e9912071"], "alt": "Mağaza rəfləri", "pos": "50% 50%" },
   "sell-hero":   { "ids": ["1660330589693-99889d60181e", "1635335874521-7987db781153"], "alt": "Usta elektrik paneli üzərində işləyir", "pos": "50% 40%" }
 }
