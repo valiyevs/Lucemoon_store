@@ -1,5 +1,6 @@
 import { randomToken, randomPassword, hashPassword, verifyPassword, sha256 } from './crypto.js';
 import { assertTransition, canTransition } from './status.js';
+import { makeReturns } from './returns.js';
 import { commissionFor, resolveCommissionBps } from './commission.js';
 import { MockPaymentProvider } from './payment.js';
 import { tokens, matches } from './search.js';
@@ -49,6 +50,7 @@ const PERMS = {
   'orders:write': ['owner', 'manager', 'warehouse'],
   'orders:read': ['owner', 'manager', 'warehouse', 'accountant'],
   'finance:read': ['owner', 'manager', 'accountant'],
+  'returns:write': ['owner', 'manager'], // gives money back
   'docs': ['owner', 'manager'],
   'store:write': ['owner', 'manager'],
   'staff:write': ['owner']
@@ -97,11 +99,12 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await db.run('INSERT INTO emails (to_addr, kind, subject, body, status, next_at, created_at) VALUES (?,?,?,?,?,?,?)', [to, kind, subject, body, go ? 'queued' : 'kept', iso(), iso()]);
   }
   // the team members who work with orders; the letter carries no buyer details, those stay in the cabinet
-  async function newOrderLetter(sellerId, number, items, delivery, total) {
+  async function sellerLetter(sellerId, kind, subject, lines, path) {
     if (!mail) return;
     const to = await db.all(`SELECT u.email FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=? AND m.role IN (${PERMS['orders:write'].map(() => '?').join(',')}) ORDER BY u.id`, [sellerId, ...PERMS['orders:write']]);
-    for (const { email } of to) await letter(email, 'order_new', `Yeni sifariş ${number}`, ['Salam!', '', `Mağazanıza yeni sifariş gəldi: ${number}`, ...items.map((i) => `• ${i.title} × ${i.qty}`), `Məbləğ: ${formatAzn(total)}`, `Çatdırılma: ${delivery === 'pickup' ? 'alıcı özü götürəcək' : 'ünvana'}`, '', 'Qəbul etmək üçün satıcı kabinetini açın:'], '/seller/orders');
+    for (const { email } of to) await letter(email, kind, subject, ['Salam!', '', ...lines, '', 'Satıcı kabinetini açın:'], path);
   }
+  const newOrderLetter = (sellerId, number, items, delivery, total) => sellerLetter(sellerId, 'order_new', `Yeni sifariş ${number}`, [`Mağazanıza yeni sifariş gəldi: ${number}`, ...items.map((i) => `• ${i.title} × ${i.qty}`), `Məbləğ: ${formatAzn(total)}`, `Çatdırılma: ${delivery === 'pickup' ? 'alıcı özü götürəcək' : 'ünvana'}`], '/seller/orders');
   const ownerEmail = async (sellerId) => (await db.get("SELECT u.email FROM seller_members m JOIN users u ON u.id=m.user_id WHERE m.seller_id=? AND m.role='owner'", [sellerId]))?.email;
   // Sends what is waiting. Each letter is claimed before sending, so two servers never send it twice; after a failure it is
   // tried again later, five times in all.
@@ -239,8 +242,9 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   const byProduct = (a, b) => a.productId - b.productId;
   async function restock(soIds) {
     const items = await db.all(`SELECT product_id, SUM(qty) AS qty FROM order_items WHERE seller_order_id IN (${soIds.map(() => '?').join(',')}) GROUP BY product_id ORDER BY product_id`, soIds);
-    for (const it of items) await db.run('UPDATE products SET stock = stock + ? WHERE id=?', [it.qty, it.product_id]);
+    await restockLines(items);
   }
+  async function restockLines(items) { for (const it of [...items].sort((a, b) => a.product_id - b.product_id)) await db.run('UPDATE products SET stock = stock + ? WHERE id=?', [it.qty, it.product_id]); }
   // all status changes of a seller order go through here
   async function changeSellerOrderStatus(soId, to, actor, { userId = null, reason = null, tracking = null } = {}) {
     const ref = await db.get('SELECT order_id FROM seller_orders WHERE id=?', [soId]);
@@ -336,7 +340,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       FROM ledger_entries WHERE account='seller_payable' AND seller_id=?`, [t, t, sellerId]);
     const paid = (await db.get("SELECT COALESCE(SUM(amount_qepik),0) AS v FROM payouts WHERE seller_id=? AND status='paid'", [sellerId])).v;
     const inTransit = (await db.get("SELECT COALESCE(SUM(amount_qepik),0) AS v FROM payouts WHERE seller_id=? AND status='approved'", [sellerId])).v;
-    return { available: r.available, pending: r.pending, paid, in_transit: inTransit };
+    const held = await returns.held(sellerId, t); // asked back by a buyer: not paid out until the return ends
+    return { available: r.available - held, pending: r.pending, held, paid, in_transit: inTransit };
   }
 
   async function quote(items, pickupSellerIds = []) {
@@ -626,10 +631,11 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   async function orderDetail(o) {
     const subs = await db.all(`SELECT so.*, s.store_name, s.slug AS seller_slug, s.contact_phone AS seller_phone, s.pickup_address FROM seller_orders so JOIN sellers s ON s.id=so.seller_id WHERE so.order_id=? ORDER BY so.id`, [o.id]);
     for (const so of subs) {
-      so.items = await db.all('SELECT product_id, title, sku, unit_price_qepik, qty FROM order_items WHERE seller_order_id=?', [so.id]);
+      so.items = await db.all('SELECT id, product_id, title, sku, unit_price_qepik, qty FROM order_items WHERE seller_order_id=? ORDER BY id', [so.id]);
       so.events = await db.all('SELECT to_status, note, created_at FROM seller_order_events WHERE seller_order_id=? ORDER BY id', [so.id]);
       delete so.commission_qepik;
     }
+    await returns.forOrder(o.id, subs);
     const pay = await db.get("SELECT status, amount_qepik, refunded_qepik, CASE WHEN status='pending' THEN provider_ref END AS ref FROM payments WHERE order_id=? ORDER BY id DESC", [o.id]);
     return { ...o, sub_orders: subs, payment: pay || null };
   }
@@ -640,17 +646,18 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!owner && normPhone(query.phone) !== o.buyer_phone) notFound(); // guests prove ownership with their phone
     return { body: await orderDetail(o) };
   });
+  // the buyer's own order: signed in, or a guest who knows its phone
+  async function orderFor(number, phone, user) { const o = await db.get('SELECT * FROM orders WHERE number=?', [number]); if (!o || !(user && o.buyer_user_id === user.id) && normPhone(phone) !== o.buyer_phone) notFound(); return o; }
   r('POST', '/orders/:number/cancel', async ({ params, query, body, user }) => {
-    const o = await db.get('SELECT * FROM orders WHERE number=?', [params.number]);
-    if (!o) notFound();
-    const owner = user && o.buyer_user_id === user.id;
-    if (!owner && normPhone(body.phone || query.phone) !== o.buyer_phone) notFound();
+    const o = await orderFor(params.number, body.phone || query.phone, user);
     const subs = await db.all('SELECT id, status FROM seller_orders WHERE order_id=?', [o.id]);
     const cancellable = subs.filter((s) => canTransition(s.status, 'cancelled', 'buyer'));
     if (!cancellable.length) throw new HttpError(409, 'not_cancellable');
     for (const s of cancellable) await changeSellerOrderStatus(s.id, 'cancelled', 'buyer', { userId: user && user.id });
     return { body: await orderDetail(await db.get('SELECT * FROM orders WHERE id=?', [o.id])) };
   });
+  const returns = makeReturns({ r, db, tx, now, iso, each, HttpError, bad, notFound, str, int, oneOf, ledger, payment, restockLines, notify, notifyAdmins, letter, audit, settingInt, formatAzn, orderFor, may: (seller, perm) => PERMS[perm].includes(seller.member_role),
+    storeLetter: (sellerId, subject, lines) => sellerLetter(sellerId, 'return', subject, lines, '/seller/returns') });
   r('GET', '/account/orders', { auth: true }, async ({ user }) => ({
     body: await each(await db.all('SELECT * FROM orders WHERE buyer_user_id=? ORDER BY id DESC', [user.id]), orderDetail)
   }));
@@ -902,7 +909,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const entries = (await db.all(`SELECT le.kind, le.amount_qepik, le.available_at, le.created_at, o.number FROM ledger_entries le
       LEFT JOIN seller_orders so ON so.id=le.seller_order_id LEFT JOIN orders o ON o.id=so.order_id
       WHERE le.account='seller_payable' AND le.seller_id=? ORDER BY le.id DESC LIMIT 200`, [seller.id])).map((e) => ({ ...e, amount_qepik: -e.amount_qepik }));
-    const commission = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders WHERE seller_id=? AND status IN ('delivered','completed')`, [seller.id])).v;
+    const commission = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders WHERE seller_id=? AND status IN ('delivered','completed')`, [seller.id])).v - (await db.get("SELECT COALESCE(SUM(x.commission_qepik),0) AS v FROM order_returns x JOIN seller_orders so ON so.id=x.seller_order_id WHERE so.seller_id=? AND x.status='refunded'", [seller.id])).v;
     return { body: { balance: await sellerBalance(seller.id), entries, commission_total: commission, hold_days: await settingInt('hold_days', 7),
       payouts: await db.all('SELECT * FROM payouts WHERE seller_id=? ORDER BY id DESC', [seller.id]), commission_bps: await resolveCommissionBps(db, seller.id, null) } };
   });
@@ -1003,7 +1010,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const ok = "so.status NOT IN ('cancelled','rejected','pending_payment')";
     const gmv = await db.get(`SELECT COALESCE(SUM(items_qepik+delivery_fee_qepik),0) AS v, COUNT(*) AS n FROM seller_orders so WHERE ${ok}`);
     const commission = -(await db.get("SELECT COALESCE(SUM(amount_qepik),0) AS v FROM ledger_entries WHERE account='commission_revenue'")).v;
-    const expected = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders so WHERE ${ok}`)).v;
+    const expected = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders so WHERE ${ok}`)).v - (await db.get("SELECT COALESCE(SUM(commission_qepik),0) AS v FROM order_returns WHERE status='refunded'")).v;
     const sellers = Object.fromEntries((await db.all('SELECT status, COUNT(*) AS n FROM sellers GROUP BY status')).map((x) => [x.status, x.n]));
     const topCats = await db.all(`SELECT c.name, SUM(oi.qty*oi.unit_price_qepik) AS revenue FROM order_items oi JOIN seller_orders so ON so.id=oi.seller_order_id
       JOIN products p ON p.id=oi.product_id JOIN categories c ON c.id=p.category_id WHERE ${ok} GROUP BY c.id ORDER BY revenue DESC LIMIT 6`);
@@ -1152,7 +1159,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
         if (!seller) forbidden();
         if (!PERMS[route.opts.seller].includes(seller.member_role)) forbidden();
         // a suspended store still has to finish the orders it already has
-        if (seller.status === 'suspended' && method !== 'GET' && route.opts.seller !== 'orders:write') throw new HttpError(403, 'seller_suspended');
+        if (seller.status === 'suspended' && method !== 'GET' && !['orders:write', 'returns:write'].includes(route.opts.seller)) throw new HttpError(403, 'seller_suspended');
       }
       const res = await route.fn({ params, query, body: body || {}, user, seller, token, raw, headers });
       return { status: res.status || 200, body: res.body, setToken: res.setToken, file: res.file };

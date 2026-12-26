@@ -110,6 +110,22 @@ CREATE TABLE IF NOT EXISTS seller_documents (
   kind TEXT NOT NULL CHECK (kind IN ('voen','registry','bank','other')), name TEXT NOT NULL, type TEXT NOT NULL,
   size INTEGER NOT NULL, file_key TEXT NOT NULL UNIQUE, uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_docs_seller ON seller_documents(seller_id);
+-- Returns after delivery. The amounts are fixed when the buyer asks; the money moves once, when the return becomes 'refunded'.
+CREATE TABLE IF NOT EXISTS order_returns (
+  id INTEGER PRIMARY KEY, seller_order_id INTEGER NOT NULL REFERENCES seller_orders(id),
+  status TEXT NOT NULL CHECK (status IN ('requested','accepted','declined','disputed','refunded','refused','withdrawn')),
+  reason TEXT NOT NULL CHECK (reason IN ('changed_mind','defective','wrong_item','not_as_described')), note TEXT,
+  amount_qepik INTEGER NOT NULL, fee_qepik INTEGER NOT NULL DEFAULT 0, commission_qepik INTEGER NOT NULL,
+  restocked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_returns_so ON order_returns(seller_order_id);
+CREATE TABLE IF NOT EXISTS return_items (
+  id INTEGER PRIMARY KEY, return_id INTEGER NOT NULL REFERENCES order_returns(id) ON DELETE CASCADE,
+  order_item_id INTEGER NOT NULL REFERENCES order_items(id), qty INTEGER NOT NULL CHECK (qty > 0));
+CREATE INDEX IF NOT EXISTS ix_return_items ON return_items(return_id);
+CREATE TABLE IF NOT EXISTS return_events (
+  id INTEGER PRIMARY KEY, return_id INTEGER NOT NULL REFERENCES order_returns(id) ON DELETE CASCADE,
+  to_status TEXT NOT NULL, actor TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_return_events ON return_events(return_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER,
   detail TEXT, created_at TEXT NOT NULL);
