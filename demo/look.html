@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>look</title>
+<style>body{margin:0;background:#888;display:flex;flex-wrap:wrap;gap:8px;padding:8px;align-items:flex-start}.f{overflow:hidden;background:#fff;flex:none}iframe{border:0;transform-origin:0 0;display:block}</style></head><body>
+<p id="s">loading</p><div id="b" aria-hidden="true" style="display:contents"></div>
+<script type="module">
+const q=new URLSearchParams(location.search),w=+(q.get('w')||390),H=+(q.get('h')||844),z=+(q.get('z')||1),y=(q.get('y')||'0').split(',').map(Number),us=(q.get('u')||'/').split('|');
+const S=document.getElementById('s'),B=document.getElementById('b'),wait=(t)=>new Promise(r=>setTimeout(r,t));
+const frame=(u)=>{const d=document.createElement('div');d.className='f';d.style.cssText=`width:${w*z}px;height:${H*z}px`;const f=document.createElement('iframe');f.width=w;f.height=H;f.tabIndex=-1;f.style.transform=`scale(${z})`;f.src=u;d.append(f);B.append(d);return new Promise(r=>f.onload=()=>r(f))};
+if(q.get('lang'))localStorage.setItem('em_lang',q.get('lang'));
+if(q.has('cart'))localStorage.setItem('em_cart',JSON.stringify((q.get('cart')||'').split(',').filter(Boolean).map(x=>{const[a,b]=x.split('x');return{productId:+a,qty:+(b||1)}})));
+const boot=await frame('/about');const W=boot.contentWindow;for(let i=0;i<60&&!W.__DEMO_API__;i++)await wait(100);
+if(q.has('reset'))await W.__DEMO_RESET__();
+await W.__DEMO_API__('GET','/me');
+if(q.has('role')){const r=q.get('role');if(r)await W.__DEMO_API__('POST','/demo/switch',{email:r});else await W.__DEMO_API__('POST','/auth/logout')}
+if(q.get('order')){for(const [n,items] of [['Elçin Quliyev',[{productId:1,qty:1},{productId:10,qty:6}]],['Nigar Əliyeva',[{productId:21,qty:1}]]])await W.__DEMO_API__('POST','/checkout',{items,pickupSellers:[],paymentMethod:'cod',buyer:{name:n,phone:'+994501112233',city:'Bakı',address:'Nümunə küç. 1'}})}
+await wait(900);B.innerHTML='';
+const fs=await Promise.all(us.map(frame));await wait(+(q.get('t')||3500));
+fs.forEach((f,i)=>{const d=f.contentDocument;d.documentElement.style.scrollBehavior='auto';f.contentWindow.scrollTo(0,y[i%y.length]);const c=q.get('click');if(c){const e=d.querySelector(c);e&&e.click()}});
+await wait(900);
+const over=fs.map((f,i)=>{const d=f.contentDocument,bad=[...d.body.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>w+1&&!e.closest('.snav,.sellers7,.tscroll,.tcard,.toolbar,.fly,.scene,.hero7,.v3d')&&getComputedStyle(e).position!=='fixed'}).slice(0,3).map(e=>e.className||e.tagName);return us[i]+' h='+d.documentElement.scrollHeight+(bad.length?' OVER '+bad.join(';'):'')});
+S.textContent='ready '+over.join(' | ');S.style.cssText='flex-basis:100%;margin:0;font:11px monospace';
+</script></body></html>
