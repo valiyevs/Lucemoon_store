@@ -173,7 +173,7 @@ const SELLERS = [
   ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, ''],
   ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 'Sumqayıt, 9-cu mkr., 21'],
   ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, ''],
-  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, '']
+  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 15000, '']
 ];
 
 // passwords: a map email -> stored PBKDF2 hash (each account its own password), or one plain `password` for tests.

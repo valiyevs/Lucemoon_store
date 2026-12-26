@@ -16,10 +16,11 @@ CREATE TABLE IF NOT EXISTS sellers (
   legal_type TEXT NOT NULL CHECK (legal_type IN ('company','entrepreneur')),
   voen TEXT NOT NULL, iban TEXT NOT NULL, legal_address TEXT NOT NULL, contact_phone TEXT NOT NULL,
   description TEXT DEFAULT '', return_policy TEXT DEFAULT '',
-  delivery_fee_qepik INTEGER NOT NULL DEFAULT 500, free_delivery_from_qepik INTEGER NOT NULL DEFAULT 10000,
+  delivery_fee_qepik INTEGER NOT NULL DEFAULT 500, free_delivery_from_qepik INTEGER NOT NULL DEFAULT 15000,
   pickup_address TEXT DEFAULT '', trusted INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','suspended')),
-  reject_reason TEXT, rating REAL DEFAULT 0, created_at TEXT NOT NULL);
+  reject_reason TEXT, rating REAL DEFAULT 0, created_at TEXT NOT NULL,
+  pilot_no INTEGER UNIQUE, pilot_from TEXT); -- place among the first stores and when their 0% began
 CREATE TABLE IF NOT EXISTS seller_members (
   seller_id INTEGER NOT NULL REFERENCES sellers(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

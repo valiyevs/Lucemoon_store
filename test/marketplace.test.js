@@ -55,9 +55,9 @@ test('multi-seller card checkout splits into sub-orders, payment, delivery and p
   assert.equal(fin.balance.pending, s1.items_qepik + s1.delivery_fee_qepik - s1.commission_qepik);
   assert.equal(fin.balance.available, 0);
   const admin = await login('admin@demo.az');
-  assert.equal((await call('POST', '/admin/payouts', { seller_id: 1 }, admin)).status, 409); // still on hold
+  assert.equal((await call('POST', '/admin/payouts', { seller_id: 1, off_day: true }, admin)).status, 409); // still on hold
   await call('POST', '/admin/release-holds', {}, admin);
-  const po = await call('POST', '/admin/payouts', { seller_id: 1 }, admin);
+  const po = await call('POST', '/admin/payouts', { seller_id: 1, off_day: true }, admin);
   assert.equal(po.status, 201);
   assert.equal((await call('GET', '/seller/finance', {}, seller)).body.balance.available, 0);
   assert.deepEqual((await call('GET', '/admin/ledger/check', {}, admin)).body, []);

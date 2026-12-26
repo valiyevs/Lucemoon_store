@@ -49,6 +49,7 @@ const RULES = [
     const mon = MONTHS[lang][MONTHS.az.indexOf(m[2])];
     const d = lang === 'en' ? `${mon} ${m[1]}` : `${m[1]} ${mon}`;
     return d + (m[3] ? ', ' + m[3] : '') + (m[4] ? ', ' + m[4].slice(2).split(', ').map(core).join(', ') : ''); }],
+  [/^(\d{1,2}) (yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek) (\d{4})$/, (m) => { const mon = MONTHS[lang][MONTHS.az.indexOf(m[2])]; return lang === 'en' ? `${mon} ${m[1]}, ${m[3]}` : `${m[1]} ${mon} ${m[3]}`; }],
   [/^(.+?)( \*|:)$/, (m) => { const t = core(m[1]); return t !== m[1] ? t + m[2] : undefined; }],
   [/^(.+) × (\d+)$/, (m) => core(m[1]) + ' × ' + m[2]],
   // a form error: "Telefon: bu xana düzgün doldurulmayıb"
