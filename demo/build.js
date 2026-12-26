@@ -21,7 +21,7 @@ mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/
 cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));
 for (const f of ['sql-wasm.js', 'sql-wasm.wasm', 'sql-asm.js']) cpSync(join(sqlDist, f), join(out, f));
 }
-for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'i18n.js', 'i18n-dict.js', 'bulk.js', 'xlsx.js', 'returns.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
+for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'i18n.js', 'i18n-dict.js', 'bulk.js', 'xlsx.js', 'returns.js', 'reviews.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
 cpSync(join(root, 'public/fonts'), join(out, 'fonts'), { recursive: true });
 cpSync(join(root, 'public/img'), join(out, 'img'), { recursive: true });
 cpSync(join(root, 'public/3d'), join(out, '3d'), { recursive: true });

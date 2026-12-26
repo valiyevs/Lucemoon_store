@@ -8,7 +8,7 @@ const RULES = [ // the first match counts
   ['new', 20, (m, p) => /^\/auth\/register/.test(p)],
   ['forgot', 15, (m, p) => p === '/auth/forgot'],
   ['order', 30, (m, p) => p === '/checkout'],
-  ['ip', 60, (m, p) => /^\/(auth\/|demo\/|orders\/[^/]+(\/cancel|\/returns(\/\d+\/status)?)?$)/.test(p)], // sign-in, reset, looking up an order by phone
+  ['ip', 60, (m, p) => /^\/(auth\/|demo\/|orders\/[^/]+(\/cancel|\/returns(\/\d+\/status)?|\/reviews(\/\d+\/delete)?)?$)/.test(p)], // sign-in, reset, looking up an order by phone
   ['big', 60, (m, p, size) => size > 100000], // photos and papers fill the storage
   ['write', 300, (m) => m !== 'GET']
 ];

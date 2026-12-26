@@ -8,6 +8,7 @@ import { installI18n, setTitle, tr } from './i18n.js';
 import { autoJob } from './3d/auto.js';
 import { bulkPage } from './bulk.js';
 import { buyerReturns, bindReturns, returnsPage, RETURN_ERR } from './returns.js';
+import { buyerReviews, bindReviews, reviewsPage, productReviews, bindProductReviews, rated, REVIEW_ERR } from './reviews.js';
 import { PAGES, waLink } from './pages.js';
 import { pageview, track } from './analytics.js';
 import { SITE } from './site-config.js';
@@ -21,7 +22,7 @@ const pct = (bps) => (bps / 100).toLocaleString('az', { maximumFractionDigits: 2
 const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'];
 const date = (s) => { if (!s) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Baku' }).formatToParts(new Date(s)).map((x) => [x.type, x.value])); return `${p.day} ${MON[p.month - 1]}, ${p.hour}:${p.minute}`; };
 
-const ERR = { ...RETURN_ERR, invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
+const ERR = { ...RETURN_ERR, ...REVIEW_ERR, invalid: 'Bu xana düzgün doldurulmayıb', required: 'Bu xana mütləqdir', email_taken: 'Bu e-poçt artıq qeydiyyatdadır', bad_credentials: 'E-poçt və ya parol səhvdir', google_failed: 'Google ilə giriş alınmadı, yenidən cəhd edin', google_no_account: 'Bu Google hesabının e-poçtu ilə bu kabinetdə hesab yoxdur',
   too_many_attempts: 'Çox sayda cəhd. 10 dəqiqə sonra yenidən yoxlayın', unauthorized: 'Davam etmək üçün daxil olun', forbidden: 'Bu əməliyyata icazəniz yoxdur', not_found: 'Tapılmadı',
   seller_not_approved: 'Mağazanız hələ təsdiqlənməyib', sku_taken: 'Bu SKU artıq var', sku_archived: 'Bu SKU arxivdədir, əvvəlcə məhsulu bərpa edin', out_of_stock: 'Stokda kifayət qədər yoxdur', bad_transition: 'Bu status dəyişikliyi mümkün deyil',
   empty_cart: 'Səbət boşdur', nothing_to_pay: 'Ödəniləcək məbləğ yoxdur', key_taken: 'Bu açar artıq var', already_seller: 'Artıq mağazanız var', user_not_found: 'Bu e-poçtla istifadəçi tapılmadı',
@@ -29,7 +30,7 @@ const ERR = { ...RETURN_ERR, invalid: 'Bu xana düzgün doldurulmayıb', require
   same_password: 'Yeni parol köhnəsi ilə eyni ola bilməz', password_change_required: 'Əvvəlcə müvəqqəti parolu dəyişin', login_required: 'Davam etmək üçün bu kabinetə daxil olun', cart_changed: 'Səbətdəki malların stoku dəyişib. Səbəti yoxlayın', payment_closed: 'Bu ödəniş artıq bağlanıb',
   reset_expired: 'Keçidin vaxtı bitib və ya artıq istifadə olunub. Yenisini istəyin', bad_file: 'Yalnız PDF, JPG və ya PNG faylı yükləyin', file_too_large: 'Fayl 3 MB-dan böyük olmamalıdır', too_large: 'Fayl çox böyükdür',
   too_many_documents: 'Ən çox 8 sənəd yükləmək olar', documents_locked: 'Mağaza təsdiqləndikdən sonra sənəd silinmir', documents_missing: 'Mağaza VÖEN şəhadətnaməsini hələ yükləməyib', not_cancellable: 'Mağaza sifarişi qəbul edib, onu buradan ləğv etmək olmur', duplicate: 'Bu məlumat artıq var', offline: 'Serverlə əlaqə alınmadı, internetinizi yoxlayın', server_error: 'Xəta baş verdi, bir az sonra yenidən cəhd edin', seller_suspended: 'Mağaza dayandırılıb' };
-const FIELD = { note: 'Qeyd', items: 'Mallar', file: 'Fayl', current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
+const FIELD = { note: 'Qeyd', body: 'Rəy', reply: 'Cavab', stars: 'Qiymət', items: 'Mallar', file: 'Fayl', current_password: 'Cari parol', new_password: 'Yeni parol (ən az 8 simvol)', name: 'Ad', email: 'E-poçt', phone: 'Telefon', password: 'Parol (ən az 8 simvol)', voen: 'VÖEN (10 rəqəm)', iban: 'IBAN (AZ ilə başlayır)', title: 'Ad', sku: 'SKU', price: 'Qiymət', stock: 'Stok', address: 'Ünvan', reason: 'Səbəb', tracking: 'İzləmə nömrəsi', compare_at: 'Köhnə qiymət (indikindən böyük olmalıdır)', ean: 'EAN (8–14 rəqəm)', image: 'Şəkil', contact_phone: 'Telefon', legal_address: 'Hüquqi ünvan', store_name: 'Mağaza adı', category_id: 'Kateqoriya', brand: 'Brend', country: 'İstehsal ölkəsi', warranty_months: 'Zəmanət' };
 const errText = (b) => { const base = ERR[(b.error || '').split(':')[0]] || b.error || 'Xəta baş verdi'; if (!b.field) return base; const box = b.field.startsWith('attr_') ? document.querySelector(`[name="${CSS.escape(b.field)}"]`)?.closest('label') : null;
   const f = b.field.startsWith('attr_') ? (box?.textContent && box.firstChild.data?.replace(/ \*$/, '').trim()) || 'Texniki göstərici' : FIELD[b.field] || b.field; return `${f}: ${base[0].toLocaleLowerCase('az')}${base.slice(1)}`; };
 
@@ -341,11 +342,10 @@ const card = (p) => { remember(p); const d = off(p); const v3 = can3d(p); const 
   <div class="pbody">${sp.length ? `<div class="spch">${sp.map((s) => `<span>${h(s)}</span>`).join('')}</div>` : ''}<a class="ptitle" href="${ppath(p)}" data-go="${ppath(p)}">${h(p.title)}</a>
   <div class="prow"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span>` : ''}</div>
   <a class="seller" href="/store/${p.seller_slug}" data-go="/store/${p.seller_slug}">${h(p.seller_name)}</a>
-  <span class="meta">${p.seller_rating ? `<span class="rt">${icon('star')}${(+p.seller_rating).toFixed(1)}</span>` : ''}<span class="sk7">${stockMeta(p)}</span></span>
+  <span class="meta">${p.review_count ? `<span class="rt">${icon('star')}${(+p.rating).toFixed(1)} (${p.review_count})</span>` : ''}<span class="sk7">${stockMeta(p)}</span></span>
   <button class="add" data-add="${p.id}" ${p.stock > 0 ? '' : 'disabled'} aria-label="Səbətə at: ${h(p.title)}">${icon('cart')}<span>${p.stock > 0 ? 'Səbətə at' : 'Bitib'}</span></button></div></article>`; };
 const grid = (items) => `<div class="grid">${items.map(card).join('')}</div>`;
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Yol"><a href="/" data-go="/">Ana səhifə</a>${parts.map(([l, p]) => '<span class="sep" aria-hidden="true">/</span>' + (p ? `<a href="${p}" data-go="${p}">${h(l)}</a>` : `<span>${h(l)}</span>`)).join('')}</nav>`;
-const stars = (r) => `<span class="stars" aria-label="Reytinq ${r.toFixed(1)}">${icon('star')} ${r.toFixed(1)}</span>`;
 /* ---------------------------------------------------------------- storefront */
 on('/', async () => {
   const d = await api('GET', '/catalog/home');
@@ -373,7 +373,7 @@ on('/', async () => {
   <div class="duo7">${panel('solar', 'Günəş enerjisi', 'Evinə günəş enerjisi', 'Panellər, invertorlar və akkumulyatorlar rəsmi zəmanətlə.', to('solar'), sol.slice(0, 2), true)}
     ${panel('meter', 'Peşəkarlar üçün', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri, bir neçə mağazadan.', to('meter'), [...met.slice(0, 1), ...drl.slice(0, 1)])}</div>
   <div class="sec"><h2>Təsdiqlənmiş tərəfdaş satıcılar</h2>${lnk('/sell', '', 'Satıcı ol ' + ic('arrow'))}</div>
-  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}`)).join('')}</div>`;
+  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${rated(s.rating, s.review_count)}`)).join('')}</div>`;
 });
 const catHead = (c, n) => { const k = CAT_SCENE[c.icon]; return `<div class="chead${SCENES[k] ? '' : ' nophoto'}" style="--tint:${tint(c.icon)}">${scene(k, '100vw', true) || `<span class="fbimg">${pic(CAT_PHOTO[c.icon] || '', '', true)}</span>`}<div class="cap"><span class="eyebrow">Kateqoriya</span><h1>${h(c.name)}</h1><p>${n} məhsul, bir neçə yoxlanmış mağazadan</p></div></div>`; };
 async function listing(q, { category, seller, title }) {
@@ -391,7 +391,7 @@ async function listing(q, { category, seller, title }) {
   const clearAll = self(Object.fromEntries(Object.keys(q).filter((k) => k !== 'q' && k !== 'sort').map((k) => [k, ''])));
   const so = d.store;
   const storeHead = so ? `<div class="shero">${ava(so.store_name, so.id)}<div class="sh-main"><span class="kicker">Mağaza</span><h1>${h(so.store_name)}</h1>
-    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(so.rating)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${sentences(so.description)}</p>` : ''}</div>
+    <div class="sh-meta"><span class="verified">${icon('check')} Yoxlanılıb</span>${rated(so.rating, so.review_count)}<span>${so.product_count} məhsul</span></div>${so.description ? `<p>${sentences(so.description)}</p>` : ''}</div>
     <ul class="sh-terms"><li>${ic('truck')}<span><b>${so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'Pulsuz'}</b>${so.delivery_fee_qepik && so.free_delivery_from_qepik ? `${azn(so.free_delivery_from_qepik)}-dan pulsuz` : 'çatdırılma'}</span></li>${so.pickup_address ? `<li>${ic('store')}<span><b>Özün götür</b>${h(so.pickup_address)}</span></li>` : ''}${so.return_policy ? `<li>${ic('shield')}<span><b>Qaytarma</b>${h(so.return_policy)}</span></li>` : ''}</ul></div>` : '';
   const sortOpts = `<option value="">Uyğunluğa görə</option><option value="price_asc" ${q.sort === 'price_asc' ? 'selected' : ''}>Əvvəlcə ucuz</option><option value="price_desc" ${q.sort === 'price_desc' ? 'selected' : ''}>Əvvəlcə baha</option><option value="new" ${q.sort === 'new' ? 'selected' : ''}>Yeni</option>`;
   const chipF = (f) => f.key !== 'brand' && f.key !== 'seller_name' && f.values.length <= 14;
@@ -421,7 +421,7 @@ on('/c/:slug', (q, slug) => listing(q, { category: slug }));
 on('/s', (q) => { $('#q').value = q.q || ''; return listing(q, { title: q.q ? 'Axtarış nəticələri' : 'Bütün məhsullar' }); });
 on('/store/:slug', (q, slug) => listing(q, { seller: slug, title: 'Mağaza' }));
 on('/p/:id', async (q, id) => {
-  const { product: p, specs, seller, similar } = await api('GET', '/catalog/products/' + parseInt(id, 10));
+  const { product: p, specs, seller, similar, reviews } = await api('GET', '/catalog/products/' + parseInt(id, 10));
   remember(p); similar.forEach(remember);
   setMeta(`${p.title}: ${azn(p.price_qepik)} | Lucemoon`, `${p.title}, ${p.brand_name}. ${String(p.description || '').split(/(?<=\.)\s+/).slice(0, 2).join(' ')} Satıcı: ${p.seller_name}.`, ppath(p));
   const val = (s) => s.type === 'bool' ? (s.value ? 'Bəli' : 'Xeyr') : h(s.value) + (s.unit ? ' ' + h(s.unit) : '');
@@ -431,19 +431,21 @@ on('/p/:id', async (q, id) => {
   <div class="pp7"><div class="gcol"><div class="gallery">${d ? `<span class="disc">−${d}%</span>` : ''}${thumb(p, true)}${v3 ? `<div class="gview" role="group" aria-label="Baxış"><button type="button" data-v="photo" aria-pressed="true">Şəkil</button><button type="button" data-v="3d" aria-pressed="false">${ic('cube')} 360° görünüş</button></div>` : ''}</div>
     <div class="gthumbs"><button type="button" class="gt on" data-gt="photo" aria-label="Şəkil">${thumb(p)}<span>Şəkil</span></button>${v3 ? `<button type="button" class="gt" data-gt="3d" aria-label="360° görünüş"><span class="gi">${ic('cube')}</span><span>360° görünüş</span></button>` : ''}
       <div class="gt info"><span class="gi">${ic('shield')}</span><span>${p.warranty_months} ay zəmanət</span></div><div class="gt info"><span class="gi">${ic('truck')}</span><span>${seller.delivery_fee_qepik ? 'Mağazadan çatdırılma' : 'Pulsuz çatdırılma'}</span></div></div></div>
-   <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${stars(seller.rating)}</div><h1>${h(p.title)}</h1>
+   <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${p.review_count ? `<a href="#reviews" data-toreviews style="color:inherit">${rated(p.rating, p.review_count)}</a>` : ''}</div><h1>${h(p.title)}</h1>
     ${specs.length ? `<div class="spills">${specs.slice(0, 4).map((s) => `<span>${h(s.label)}: <b>${val(s)}</b></span>`).join('')}</div>` : ''}
     <div class="pricebox"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span><span class="save">−${azn(p.compare_at_qepik - p.price_qepik)}</span>` : ''}<div class="vat">ƏDV daxil, ${p.warranty_months} ay rəsmi zəmanət${p.part_number ? `, part: <span class="mono">${h(p.part_number)}</span>` : ''}</div></div>
     ${p.stock > 0 ? `<div class="qcard"><span class="ql">Say</span><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><span class="st ${p.stock <= 5 ? 'warn' : 'ok'}">Stokda: ${p.stock} ədəd</span></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}
     <div class="offers"><div class="oh"><b>Satıcı təklifi</b><span class="muted">1 təklif</span></div>
-      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(seller.rating)}</span><span class="osm muted">${dlv}</span></span></a>
+      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${rated(seller.rating, seller.review_count)}</span><span class="osm muted">${dlv}</span></span></a>
         <div class="op"><span class="price">${azn(p.price_qepik)}</span>${p.stock > 0 ? `<button class="btn buy" id="add">${icon('cart')} Səbətə at</button>` : ''}</div></div>
       <ul class="oterms">${seller.pickup_address ? `<li>${ic('store')}<span>Özün götür: <b>${h(seller.pickup_address)}</b></span></li>` : ''}${seller.return_policy ? `<li>${ic('shield')}<span>${h(seller.return_policy)}</span></li>` : ''}</ul></div></div></div>
   <div class="pp7b"><section class="card"><h2>Texniki xüsusiyyətlər</h2><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
       <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></section>
     <section class="card"><h2>Təsvir</h2><p class="desc">${sentences(p.description)}</p></section></div>
+  ${productReviews(p, reviews, { h, date })}
   ${similar.length ? `<div class="sec"><h2>Oxşar məhsullar</h2>${lnkCat(p)}</div>${grid(similar.slice(0, 4))}` : ''}
   ${p.stock > 0 ? `<div class="buybar hide" id="buybar"><span class="price">${azn(p.price_qepik)}</span><button class="btn buy" id="add2">${icon('cart')} Səbətə at</button></div><div class="buybar-gap"></div>` : ''}`;
+  bindProductReviews(view, p, reviews, returnTools()); const toRev = $('[data-toreviews]'); if (toRev) toRev.onclick = (e) => { e.preventDefault(); $('#reviews').scrollIntoView({ behavior: 'smooth' }); };
   const n = $('#qn');
   if (n) { const qty = () => Math.max(1, Math.min(p.stock, parseInt(n.value) || 1)); $('#qm').onclick = () => (n.value = Math.max(1, +n.value - 1)); $('#qp').onclick = () => (n.value = Math.min(p.stock, +n.value + 1)); $('#add').onclick = () => addToCart(p.id, qty(), $('.gallery')); $('#add2').onclick = () => addToCart(p.id, qty(), $('.gallery'));
     if ('IntersectionObserver' in window) { const bb = $('#buybar'); new IntersectionObserver(([e]) => bb.classList.toggle('hide', e.isIntersecting || e.boundingClientRect.top > 0)).observe($('#add')); } else $('#buybar').classList.remove('hide'); }
@@ -524,7 +526,7 @@ function orderHtml(o) {
   ${o.sub_orders.map((so) => { const reached = so.events.map((e) => e.to_status); return `<div class="ocard" style="margin-top:12px"><div class="top2"><div class="store">${ava(so.store_name, so.seller_id || 0)}<b>${h(so.store_name)}</b></div>${st(so.status)}</div>
     <div class="steps" aria-label="Çatdırılma mərhələləri">${flow.map((s) => `<span class="${reached.includes(s) ? 'on' : ''}"><i>${STATUS[s][0]}</i></span>`).join('')}</div>
     <div class="lines">${so.items.map((i) => `<div><span>${h(i.title)} × ${i.qty}</span><span>${azn(i.unit_price_qepik * i.qty)}</span></div>`).join('')}</div>
-    <p class="small muted">${so.delivery_method === 'pickup' ? 'Özün götür: ' + h(so.pickup_address) : '<span>Çatdırılma: ' + (so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'pulsuz') + '</span>'}${so.tracking ? ', izləmə: ' + h(so.tracking) : ''}${so.reject_reason ? ', səbəb: ' + h(so.reject_reason) : ''}, satıcı: ${h(so.seller_phone)}</p>${buyerReturns(o, so, { h, azn, date })}</div>`; }).join('')}
+    <p class="small muted">${so.delivery_method === 'pickup' ? 'Özün götür: ' + h(so.pickup_address) : '<span>Çatdırılma: ' + (so.delivery_fee_qepik ? azn(so.delivery_fee_qepik) : 'pulsuz') + '</span>'}${so.tracking ? ', izləmə: ' + h(so.tracking) : ''}${so.reject_reason ? ', səbəb: ' + h(so.reject_reason) : ''}, satıcı: ${h(so.seller_phone)}</p>${buyerReturns(o, so, { h, azn, date })}${buyerReviews(o, so, { h, date })}</div>`; }).join('')}
   <div class="summary" style="margin-top:4px"><div class="tot" style="margin:0"><span>Cəmi</span><b>${azn(total)}</b></div></div>`;
 }
 const returnTools = () => ({ api, ask, toast, azn, h, date, empty, phoneOf: (n) => S.lastOrder[n] || '', again: route });
@@ -540,7 +542,7 @@ on('/order/:number', async (q, number) => {
   view.innerHTML = `<div class="head"><div><span class="kicker">Sifariş</span><h1>${h(o.number)}</h1></div>${canCancel ? '<button class="btn danger sm" id="cancel">Sifarişi ləğv et</button>' : ''}</div>
     ${state}
     ${orderHtml(o)}`;
-  bindReturns(view, returnTools());
+  bindReturns(view, returnTools()); bindReviews(view, [o], returnTools());
   if (canCancel) $('#cancel').onclick = async () => { if (!(await ask('Sifariş ləğv edilsin?', [], 'Bəli, ləğv et'))) return; await api('POST', `/orders/${number}/cancel`, { phone }); toast('Sifariş ləğv edildi'); route(); };
 });
 /* info pages: about, delivery, returns, contact, offer, privacy (text in pages.js) */
@@ -669,7 +671,7 @@ on('/account', async () => {
   const orders = await api('GET', '/account/orders');
   el.innerHTML = orders.length ? orders.map((o) => `<div class="card" style="margin-bottom:12px"><div class="top2" style="display:flex;justify-content:space-between"><a class="onum" href="/order/${o.number}" data-go="/order/${o.number}">${h(o.number)}</a></div>${orderHtml(o)}</div>`).join('')
     : empty('box', 'Hələ sifariş yoxdur', 'İlk sifarişinizdən sonra statusu burada görəcəksiniz.', '<a class="btn" href="/s" data-go="/s">Kataloqa keç</a>');
-  bindReturns(el, returnTools());
+  bindReturns(el, returnTools()); bindReviews(el, orders, returnTools());
 });
 const noticePage = (path, shell, hint) => on(path, async () => {
   const el = shell(path, 'Bildirişlər'); if (!el) return;
@@ -705,8 +707,8 @@ on('/sell', async () => {
 });
 
 /* ---------------------------------------------------------------- cabinet shell (seller and admin) */
-const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/returns', 'Qaytarmalar', 'back'], ['/seller/notifications', 'Bildirişlər', 'bell'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users'], ['/seller/security', 'Parol', 'lock']];
-const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/returns', 'Qaytarmalar', 'back'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/notifications', 'Bildirişlər', 'bell'], ['/admin/letters', 'Məktublar', 'mail'], ['/admin/audit', 'Audit', 'file'], ['/admin/security', 'Parol', 'lock']];
+const SELLER_TABS = [['/seller', 'Panel', 'chart'], ['/seller/products', 'Məhsullar', 'box'], ['/seller/products/new', 'Yeni məhsul', 'plus'], ['/seller/orders', 'Sifarişlər', 'truck'], ['/seller/returns', 'Qaytarmalar', 'back'], ['/seller/reviews', 'Rəylər', 'star'], ['/seller/notifications', 'Bildirişlər', 'bell'], ['/seller/finance', 'Maliyyə', 'wallet'], ['/seller/store', 'Mağaza', 'store'], ['/seller/staff', 'İşçilər', 'users'], ['/seller/security', 'Parol', 'lock']];
+const ADMIN_TABS = [['/admin', 'Hesabat', 'chart'], ['/admin/sellers', 'Satıcılar', 'store'], ['/admin/moderation', 'Moderasiya', 'check'], ['/admin/orders', 'Sifarişlər', 'truck'], ['/admin/returns', 'Qaytarmalar', 'back'], ['/admin/reviews', 'Rəylər', 'star'], ['/admin/categories', 'Kateqoriyalar', 'grid'], ['/admin/settings', 'Komissiya', 'settings'], ['/admin/payouts', 'Ödənişlər', 'wallet'], ['/admin/notifications', 'Bildirişlər', 'bell'], ['/admin/letters', 'Məktublar', 'mail'], ['/admin/audit', 'Audit', 'file'], ['/admin/security', 'Parol', 'lock']];
 function cabinet(list, cur, who, kicker, title, extra = '', action = '', foot = '') {
   view.innerHTML = `<div class="cab"><nav class="side" aria-label="Kabinet menyusu">${who}<div class="snav">${list.map(([p, l, i]) => `<a href="${p}" data-go="${p}" class="${cur === p ? 'on' : ''}" ${cur === p ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></a>`).join('')}<button type="button" class="sout" data-logout>${icon('logout')}<span>Çıxış</span></button></div>${foot}</nav>
     <section class="cmain"><div class="head7"><div><h1>${h(title)}</h1><span class="muted">${kicker}</span></div>${action}</div>${extra}<div id="cv"></div></section></div>`;
@@ -851,6 +853,7 @@ on('/seller/orders', async (q) => {
   }));
 });
 for (const [side, shell] of [['seller', (...a) => sellerShell(...a)], ['admin', (...a) => adminShell(...a)]]) on(`/${side}/returns`, async () => { const el = shell(`/${side}/returns`, 'Qaytarmalar'); if (el) await returnsPage(el, side, returnTools()); });
+for (const [side, shell] of [['seller', (...a) => sellerShell(...a)], ['admin', (...a) => adminShell(...a)]]) on(`/${side}/reviews`, async () => { const el = shell(`/${side}/reviews`, 'Rəylər'); if (el) await reviewsPage(el, side, returnTools()); });
 const KIND = { sale: 'Satış (komissiya çıxılmaqla)', cod_commission: 'Qapıda ödəniş: platforma komissiyası', payout: 'Bank hesabına ödəniş', refund: 'Geri qaytarma' };
 on('/seller/finance', async () => {
   const el = sellerShell('/seller/finance', 'Maliyyə'); if (!el) return;

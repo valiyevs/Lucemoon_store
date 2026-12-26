@@ -126,6 +126,14 @@ CREATE TABLE IF NOT EXISTS return_events (
   id INTEGER PRIMARY KEY, return_id INTEGER NOT NULL REFERENCES order_returns(id) ON DELETE CASCADE,
   to_status TEXT NOT NULL, actor TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_return_events ON return_events(return_id);
+-- What buyers think of what they bought. Only a line of a delivered order can carry a review; ratings are counted from the visible ones.
+CREATE TABLE IF NOT EXISTS reviews (
+  id INTEGER PRIMARY KEY, order_item_id INTEGER NOT NULL UNIQUE REFERENCES order_items(id), product_id INTEGER NOT NULL REFERENCES products(id),
+  seller_id INTEGER NOT NULL REFERENCES sellers(id), user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, author TEXT NOT NULL,
+  stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5), body TEXT, status TEXT NOT NULL CHECK (status IN ('visible','hidden')), hidden_reason TEXT,
+  reply TEXT, replied_at TEXT, reported_at TEXT, report_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_reviews_user ON reviews(product_id, user_id);
+CREATE INDEX IF NOT EXISTS ix_reviews_seller ON reviews(seller_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER,
   detail TEXT, created_at TEXT NOT NULL);

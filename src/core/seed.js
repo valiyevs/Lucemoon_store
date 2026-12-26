@@ -169,11 +169,11 @@ for (const [br, item, size, pack, price] of [['IEK', 'Qofrə boru', 20, 100, 18]
 }
 
 const SELLERS = [
-  ['Volt Elektrik', 'company', '1402345671', 'AZ21NABZ00000000137010001944', 'Bakı, Nərimanov r., Təbriz küç. 12', '+994501112233', 'approved', 500, 15000, 4.8, 'Bakı, Nərimanov r., Təbriz küç. 12 (anbar)'],
-  ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, 4.6, ''],
-  ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 4.7, 'Sumqayıt, 9-cu mkr., 21'],
-  ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, 4.9, ''],
-  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, 0, '']
+  ['Volt Elektrik', 'company', '1402345671', 'AZ21NABZ00000000137010001944', 'Bakı, Nərimanov r., Təbriz küç. 12', '+994501112233', 'approved', 500, 15000, 'Bakı, Nərimanov r., Təbriz küç. 12 (anbar)'],
+  ['İşıq Evi', 'entrepreneur', '2201987654', 'AZ77PAHA40060AZNHC0100067890', 'Bakı, Yasamal r., Şərifzadə küç. 45', '+994552223344', 'approved', 400, 8000, ''],
+  ['Usta Alətlər', 'company', '1700456123', 'AZ65IBAZ38150019448120371109', 'Sumqayıt, 9-cu mkr., 21', '+994703334455', 'approved', 700, 20000, 'Sumqayıt, 9-cu mkr., 21'],
+  ['Günəş Enerji Həlləri', 'company', '1301234567', 'AZ55AIIB40050019441100059201', 'Bakı, Xətai r., Babək pr. 88', '+994774445566', 'approved', 2000, 50000, ''],
+  ['Yeni Elektrik', 'entrepreneur', '2309876543', 'AZ09CAPN00000000000012345678', 'Gəncə, Atatürk pr. 15', '+994515556677', 'pending', 500, 10000, '']
 ];
 
 // passwords: a map email -> stored PBKDF2 hash (each account its own password), or one plain `password` for tests.
@@ -199,10 +199,10 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
       const hash = hashes[email] || (password ? await hashPassword(password, iterations) : 'locked$');
       ids[email] = Number((await db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)', [email, phone, name, hash, role, t])).lastInsertRowid);
     }
-    for (const [i, [name, lt, voen, iban, addr, phone, status, fee, free, rating, pickup]] of SELLERS.entries()) {
+    for (const [i, [name, lt, voen, iban, addr, phone, status, fee, free, pickup]] of SELLERS.entries()) {
       const slug = name.toLowerCase().replace(/ş/g, 's').replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-');
-      const sid = Number((await db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, rating, pickup_address, trusted, description, return_policy, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, rating, pickup, i === 0 ? 1 : 0,
+      const sid = Number((await db.run(`INSERT INTO sellers (store_name, slug, legal_type, voen, iban, legal_address, contact_phone, status, delivery_fee_qepik, free_delivery_from_qepik, pickup_address, trusted, description, return_policy, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [name, slug, lt, voen, iban, addr, phone, status, fee, free, pickup, i === 0 ? 1 : 0,
         STORE_ABOUT[i], 'Açılmamış mal 14 gün ərzində qaytarılır.', t])).lastInsertRowid);
       await db.run('INSERT INTO seller_members (seller_id, user_id, role) VALUES (?,?,?)', [sid, ids[`satici${i + 1}@demo.az`], 'owner']);
     }

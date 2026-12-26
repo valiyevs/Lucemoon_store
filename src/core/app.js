@@ -1,6 +1,7 @@
 import { randomToken, randomPassword, hashPassword, verifyPassword, sha256 } from './crypto.js';
 import { assertTransition, canTransition } from './status.js';
 import { makeReturns } from './returns.js';
+import { makeReviews, starsBy } from './reviews.js';
 import { commissionFor, resolveCommissionBps } from './commission.js';
 import { MockPaymentProvider } from './payment.js';
 import { tokens, matches } from './search.js';
@@ -51,6 +52,7 @@ const PERMS = {
   'orders:read': ['owner', 'manager', 'warehouse', 'accountant'],
   'finance:read': ['owner', 'manager', 'accountant'],
   'returns:write': ['owner', 'manager'], // gives money back
+  'reviews:write': ['owner', 'manager'], // speaks for the store in public
   'docs': ['owner', 'manager'],
   'store:write': ['owner', 'manager'],
   'staff:write': ['owner']
@@ -185,8 +187,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   const P_COLS = ['id', 'seller_id', 'category_id', 'brand_id', 'title', 'description', 'sku', 'part_number', 'ean', 'price_qepik', 'compare_at_qepik', 'stock', 'warranty_months', 'country', 'status', 'reject_reason', 'views', 'created_at', 'updated_at'].map((c) => 'p.' + c).join(', ');
   const P_IMAGE = "CASE WHEN p.image IS NULL THEN NULL ELSE '/api/images/' || p.id || '?v=' || replace(replace(replace(p.updated_at, ':', ''), '-', ''), '.', '') END AS image";
   const PRODUCT_SELECT = `SELECT ${imageUrls ? P_COLS + ', ' + P_IMAGE : 'p.*'}, b.name AS brand_name, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
-      s.store_name AS seller_name, s.slug AS seller_slug, s.rating AS seller_rating
-      FROM products p JOIN brands b ON b.id=p.brand_id JOIN categories c ON c.id=p.category_id JOIN sellers s ON s.id=p.seller_id`;
+      s.store_name AS seller_name, s.slug AS seller_slug, sr.a AS seller_rating, pr.a AS rating, COALESCE(pr.n,0) AS review_count
+      FROM products p JOIN brands b ON b.id=p.brand_id JOIN categories c ON c.id=p.category_id JOIN sellers s ON s.id=p.seller_id ${starsBy('product_id', 'pr', 'p.id')} ${starsBy('seller_id', 'sr', 's.id')}`;
   async function attachAttrs(products) {
     if (!products.length) return products;
     const ids = products.map((p) => p.id);
@@ -294,7 +296,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       if (msg && so.buyer_user_id) {
         await notify({ userId: so.buyer_user_id, text: `Sifariş ${so.number}: ${msg}` });
         const b = mail && to !== 'packed' && actor !== 'buyer' ? await db.get('SELECT email FROM users WHERE id=?', [so.buyer_user_id]) : null;
-        if (b) await letter(b.email, 'order_status', `Sifariş ${so.number}: ${msg}`, ['Salam!', '', `${so.number} nömrəli sifarişiniz ${msg}.`, ...(to === 'rejected' && reason ? [`Səbəb: ${reason}`] : []), ...(to === 'shipped' && tracking ? [`İzləmə: ${tracking}`] : []), ...(refund ? [`Kartınıza qaytarılacaq məbləğ: ${formatAzn(refund.amount)}`] : []), '', 'Sifarişlərinizə baxmaq üçün:'], '/account');
+        if (b) await letter(b.email, 'order_status', `Sifariş ${so.number}: ${msg}`, ['Salam!', '', `${so.number} nömrəli sifarişiniz ${msg}.`, ...(to === 'rejected' && reason ? [`Səbəb: ${reason}`] : []), ...(to === 'shipped' && tracking ? [`İzləmə: ${tracking}`] : []), ...(refund ? [`Kartınıza qaytarılacaq məbləğ: ${formatAzn(refund.amount)}`] : []), ...(to === 'delivered' ? ['Malı yoxladıqdan sonra sifariş səhifəsindən rəy yaza bilərsiniz.'] : []), '', 'Sifarişlərinizə baxmaq üçün:'], '/account');
       }
       if (to === 'cancelled' && actor !== 'seller') await notify({ sellerId: so.seller_id, text: `Sifariş ${so.number} ləğv edildi` });
     }, 'order:' + ref.order_id);
@@ -496,7 +498,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const unread = (await db.get(`SELECT COUNT(*) AS n FROM notifications WHERE read=0 AND ${whose}=?`, [id])).n;
     const latest = unread ? await db.get(`SELECT id, text FROM notifications WHERE read=0 AND ${whose}=? ORDER BY id DESC LIMIT 1`, [id]) : null;
     const papers = m && files && PERMS.docs.includes(m.member_role) ? !await db.get("SELECT 1 AS x FROM seller_documents WHERE seller_id=? AND kind='voen'", [m.id]) : false;
-    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: m.rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason, needs_voen_document: papers }, unread, latest, features } };
+    return { body: { user, seller: m && { id: m.id, store_name: m.store_name, slug: m.slug, rating: (await reviews.sellerStars(m.id)).rating, status: m.status, member_role: m.member_role, reject_reason: m.reject_reason, needs_voen_document: papers }, unread, latest, features } };
   });
   r('GET', '/notifications', { auth: true }, async ({ user }) => {
     const m = await membership(user.id);
@@ -514,7 +516,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       async (c) => ({ ...c, brands: (await db.all(`SELECT b.name FROM products p JOIN sellers s ON s.id=p.seller_id JOIN brands b ON b.id=p.brand_id WHERE ${live.replace(/c\.id/g, '?')} GROUP BY b.id ORDER BY COUNT(*) DESC LIMIT 3`, [c.id])).map((b) => b.name) }));
     const featured = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' AND p.compare_at_qepik IS NOT NULL ORDER BY p.id LIMIT 8`))).map(publicProduct);
     const brands = await db.all(`SELECT b.name, COUNT(p.id) AS n FROM brands b JOIN products p ON p.brand_id=b.id AND p.status='approved' GROUP BY b.id ORDER BY n DESC LIMIT 12`);
-    const sellers = await db.all("SELECT id, store_name, slug, rating FROM sellers WHERE status='approved' ORDER BY rating DESC");
+    const sellers = await db.all(`SELECT s.id, s.store_name, s.slug, sr.a AS rating, COALESCE(sr.n,0) AS review_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.status='approved' ORDER BY COALESCE(sr.a,0) DESC, COALESCE(sr.n,0) DESC, s.id`);
     return { body: { categories: cats, featured, brands, sellers } };
   });
   r('GET', '/catalog/categories', async () => ({ body: await each(await db.all('SELECT * FROM categories ORDER BY sort'), async (c) => ({ ...c, attributes: await attributeDefs(c.id) })) }));
@@ -551,8 +553,8 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const sort = { price_asc: (a, b) => a.price_qepik - b.price_qepik, price_desc: (a, b) => b.price_qepik - a.price_qepik, new: (a, b) => b.id - a.id }[query.sort];
     if (sort) items.sort(sort);
     const prices = rows.map((p) => p.price_qepik);
-    const store = query.seller ? await db.get(`SELECT s.id, s.store_name, s.slug, s.rating, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
-      (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
+    const store = query.seller ? await db.get(`SELECT s.id, s.store_name, s.slug, sr.a AS rating, COALESCE(sr.n,0) AS review_count, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
+      (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
     return { body: { category: cat && { ...cat, attributes: await attributeDefs(cat.id) }, store: store || null, total: items.length, items: items.slice(0, Math.min(5000, Math.max(120, Number(query.limit) || 0))).map(publicProduct), facets,
       price_range: prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0] } };
   });
@@ -563,9 +565,9 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await attachAttrs([p]);
     const defs = await attributeDefs(p.category_id);
     const specs = defs.filter((d) => p.attrs[d.key] !== undefined).map((d) => ({ label: d.label, unit: d.unit, type: d.type, value: p.attrs[d.key] }));
-    const seller = await db.get('SELECT id, store_name, slug, rating, delivery_fee_qepik, free_delivery_from_qepik, pickup_address, return_policy FROM sellers WHERE id=?', [p.seller_id]);
+    const seller = await db.get('SELECT id, store_name, slug, delivery_fee_qepik, free_delivery_from_qepik, pickup_address, return_policy FROM sellers WHERE id=?', [p.seller_id]);
     const similar = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.category_id=? AND p.id<>? AND p.status='approved' AND s.status='approved' ORDER BY ABS(p.price_qepik-?) LIMIT 4`, [p.category_id, p.id, p.price_qepik]))).map(publicProduct);
-    return { body: { product: publicProduct(p), specs, seller, similar } };
+    return { body: { product: publicProduct(p), specs, seller: { ...seller, ...await reviews.sellerStars(seller.id) }, similar, reviews: await reviews.ofProduct(p.id) } };
   });
 
   // a seller's own product photo; before approval only the store itself and the admin see it
@@ -636,6 +638,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       delete so.commission_qepik;
     }
     await returns.forOrder(o.id, subs);
+    await reviews.forOrder(o, subs);
     const pay = await db.get("SELECT status, amount_qepik, refunded_qepik, CASE WHEN status='pending' THEN provider_ref END AS ref FROM payments WHERE order_id=? ORDER BY id DESC", [o.id]);
     return { ...o, sub_orders: subs, payment: pay || null };
   }
@@ -658,6 +661,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   });
   const returns = makeReturns({ r, db, tx, now, iso, each, HttpError, bad, notFound, str, int, oneOf, ledger, payment, restockLines, notify, notifyAdmins, letter, audit, settingInt, formatAzn, orderFor, may: (seller, perm) => PERMS[perm].includes(seller.member_role),
     storeLetter: (sellerId, subject, lines) => sellerLetter(sellerId, 'return', subject, lines, '/seller/returns') });
+  const reviews = makeReviews({ r, db, tx, iso, HttpError, bad, notFound, str, int, notify, notifyAdmins, audit, orderFor, normPhone, may: (seller, perm) => PERMS[perm].includes(seller.member_role) });
   r('GET', '/account/orders', { auth: true }, async ({ user }) => ({
     body: await each(await db.all('SELECT * FROM orders WHERE buyer_user_id=? ORDER BY id DESC', [user.id]), orderDetail)
   }));
