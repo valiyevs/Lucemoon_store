@@ -21,7 +21,7 @@ tbody tr:hover td{background:#F8FAFD}
 .empty .ico{border-radius:50%;width:84px;height:84px;background:var(--brandSoft)}
 .empty .ico svg{stroke:var(--brand)}
 .sec h2{font-weight:700;letter-spacing:-.02em}
-.sec a{padding:0 2px}
+.sec a{padding:0 2px}.sec .sh{flex:1 1 0;min-width:180px;gap:4px 12px}
 @media(min-width:960px){.sec h2{font-size:26px}#view{padding-top:24px}}
 
 /* ------------------------------------------------ header */
@@ -143,7 +143,8 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .lhead7 h1{font-weight:700}
 .lhead7 .lt{flex:1;font:700 19px/1.25 var(--display)}.lhead7 .lt .cnt{font:500 14px var(--text);color:var(--mute)}
 @media(min-width:960px){.lhead7.slim{justify-content:flex-end;margin:0 0 14px}.lhead7.slim .lt{visibility:hidden}}
-@media(max-width:959px){.lhead7{background:rgb(244 246 250/.96)}}
+@media(max-width:959px){.lhead7{background:rgb(244 246 250/.96)}.lhead7.slim{display:none}
+ .chead::after{background:linear-gradient(90deg,rgb(15 33 71/.95) 0,rgb(15 33 71/.86) 55%,rgb(15 33 71/.3) 100%)}}
 .facets h4{font-weight:700}
 .facets .vals{scrollbar-width:thin;scrollbar-color:#C6CEDB transparent}
 .fchip{border-color:#D5DCE7}
@@ -171,7 +172,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .gt{min-height:0;flex:none;width:84px;padding:6px 6px 8px;gap:4px;border-radius:12px;font-size:11.5px;overflow-wrap:break-word}
 .gt .thumb,.gt .gi{width:52px;height:52px}
 .gt.on{box-shadow:0 0 0 1px var(--brand)}
-.gt.info{flex:1 1 140px;width:auto;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;padding:10px 14px;font:500 13.5px/1.3 var(--text);color:var(--ink);background:#fff;border:1px solid var(--line)}
+.gt.info{flex:1 1 104px;width:auto;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;padding:8px 10px;font:500 13px/1.3 var(--text);color:var(--ink);background:#fff;border:1px solid var(--line)}
 .gt.info .gi{width:36px;height:36px;border-radius:50%;background:var(--brandSoft);flex:none}
 .gt.info .gi .ic{width:18px;height:18px;color:var(--brand)}
 @media(min-width:960px){.pp7{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:36px}}
@@ -184,7 +185,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .buy8 .qcard{border:0;box-shadow:none;padding:0;margin:0;gap:12px;background:none}
 .buy8 .ql{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .buy8 .qty{height:52px;border-color:#CDD5E1}
-.buy8 .btn{flex:1 1 180px;font-size:16px}
+.buy8 .btn{flex:1 1 150px;font-size:16px}
 .buy8 .st{flex-basis:auto}
 .offer .os{flex:1}
 .offer .osm:last-child{white-space:normal}
