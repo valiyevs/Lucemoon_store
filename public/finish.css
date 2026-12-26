@@ -254,6 +254,10 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 #view:has(>.doc)>.crumbs{max-width:820px;margin-inline:auto}
 
 /* ------------------------------------------------ cabinets */
+body:has(.cab) .foot{margin-top:0;padding:18px 0;border-top:1px solid rgb(255 255 255/.12)}
+body:has(.cab) .foot .frow{display:none}
+body:has(.cab) .foot .legal{margin:0;padding:0;border:0}
+.cmain .facets{visibility:visible} /* the admin's category list borrows the filter panel, which phones keep hidden */
 @media(min-width:960px){
  .cab{margin-top:-24px}
  .side{box-shadow:none;overflow:visible}
@@ -261,9 +265,6 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
  .side a.on{box-shadow:none;background:rgb(255 255 255/.13)}
  .side a.on::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--buy)}
  .side .snav a{position:relative}
- body:has(.cab) .foot{margin-top:0;padding:18px 0;border-top:1px solid rgb(255 255 255/.12)}
- body:has(.cab) .foot .frow{display:none}
- body:has(.cab) .foot .legal{margin:0;padding:0;border:0}
  body:has(.cab) #view{padding-bottom:0}
  .cmain{padding-bottom:56px}}
 @media(max-width:959px){.side{margin:0 -16px;border-radius:0;padding:8px 16px}#view:has(>.cab){padding-top:0}.side a.on{box-shadow:none;background:var(--buy);color:var(--onbuy)}.side a.on svg{stroke:var(--onbuy)}}
@@ -304,7 +305,8 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
  table.stack:has(input[data-price]) td:nth-child(2){justify-content:flex-start}
  table.stack:has(input[data-price]) td:nth-child(n+3){flex-direction:column;align-items:stretch;gap:4px}
  table.stack:has(input[data-price]) td:last-child{grid-column:1/-1;flex-direction:row}
- table.stack .inline{width:100%!important;min-height:44px}}
+ table.stack .inline{width:100%!important;min-height:44px}
+ table.stack td{overflow-wrap:anywhere}}
 
 /* ------------------------------------------------ phone bar */
 .tabbar a.on::before{border-radius:0 0 4px 4px}
