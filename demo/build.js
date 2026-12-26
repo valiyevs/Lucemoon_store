@@ -15,7 +15,7 @@ cpSync(join(root, 'src/core'), join(out, 'core'), { recursive: true });
   console.log('passwords set for', Object.keys(hashes).length, 'accounts' + (skipped.length ? '; not set (account locked): ' + skipped.join(', ') : ''));
 }
 mkdirSync(join(out, 'db')); cpSync(join(root, 'src/db/sqljs.js'), join(out, 'db/sqljs.js'));
-for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'i18n.js', 'i18n-dict.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
+for (const f of ['app.js', 'art.js', 'photos.js', 'scenes.js', 'style.css', 'finish.css', 'i18n.js', 'i18n-dict.js', 'pages.js', 'site-config.js', 'analytics.js']) cpSync(join(root, 'public', f), join(out, f));
 cpSync(join(root, 'demo/boot.js'), join(out, 'boot.js'));
 cpSync(join(root, 'public/fonts'), join(out, 'fonts'), { recursive: true });
 cpSync(join(root, 'public/img'), join(out, 'img'), { recursive: true });

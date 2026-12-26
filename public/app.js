@@ -102,7 +102,7 @@ const photo = (title) => { const k = slugify(title); return PHOTOS.has(k) ? `img
 const pic = (title, alt = '', eager = false) => { const src = photo(title); return src ? `<img src="${src}" alt="${h(alt)}" width="480" height="480" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : ''; };
 const thumb = (p, eager) => `<div class="thumb${p.image || photo(p.title) ? ' photo' : ''}" style="--tint:${tint(p.category_icon)}">${p.image ? `<img src="${h(p.image)}" alt="" loading="lazy">` : pic(p.title, p.title, eager) || productArt(p)}</div>`;
 const scene = (k, sizes, eager = false) => { const s = SCENES[k]; return s ? `<img class="scene" src="scenes/${k}.webp" srcset="scenes/${k}-s.webp 720w, scenes/${k}.webp 1600w" sizes="${sizes}" alt="${h(s.alt)}" style="object-position:${s.pos || '50% 50%'}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : ''; };
-const CAT_SCENE = { cable: 'cat-cable', breaker: 'cat-breaker', socket: 'cat-socket', bulb: 'cat-bulb', drill: 'cat-drill', meter: 'cat-meter', solar: 'cat-solar', box: 'cat-box' };
+const CAT_SCENE = { cable: 'cat-cable', breaker: 'cat-breaker', socket: 'cat-socket', bulb: 'promo-light', drill: 'cat-drill', meter: 'cat-meter', solar: 'cat-solar', box: 'cat-box' };
 const CAT_PHOTO = { cable: 'Kabel VVG-ng 3×2.5 mm² mis, 100 m', breaker: 'Avtomat açar 3P C32 4.5 kA', socket: 'Rozetka Legrand Valena Life, 2 yerli, antrasit, torpaqlamalı', bulb: 'LED lampa Philips 9 W 3000K E27', drill: 'Şurupovert Makita DDF485', meter: 'Multimetr Fluke 117', solar: 'Günəş paneli Deye M10-550 550 W', box: 'Montaj qutusu Schneider Electric 68 mm, 50 əd' };
 const empty = (ico, title, text, action = '') => `<div class="empty"><div class="ico">${icon(ico)}</div><b>${h(title)}</b><div>${text}</div>${action}</div>`;
 const AVA = ['#1E5BBA', '#0F2147', '#117A37', '#B45309', '#3B6FD8', '#1E2F56'];
@@ -322,7 +322,7 @@ on('/', async () => {
   const [sol, met, drl] = await Promise.all([load('solar'), load('meter'), load('drill')]);
   const maxOff = Math.max(0, ...d.featured.map(off));
   const mini = (p) => { remember(p); return lnk(ppath(p), 'mini', `${thumb(p)}<span class="mi"><b>${h(p.title)}</b><span class="spch">${specChips(p, 2).map((s) => `<span>${h(s)}</span>`).join('')}</span><span class="price">${azn(p.price_qepik)}</span></span>`); };
-  const panel = (ico, eyebrow, title, text, path, items, dark) => `<section class="panel7${dark ? ' dark' : ''}"><div class="ph"><div><span class="eyebrow">${icon(ico)}${h(eyebrow)}</span><h3>${h(title)}</h3><p>${h(text)}</p></div>${lnk(path, 'more', 'Hamısı ' + ic('arrow'))}</div><div class="minis">${items.map(mini).join('')}</div></section>`;
+  const panel = (ico, eyebrow, title, text, path, items, dark, sc) => `<section class="panel7${dark ? ' dark' : ''}${SCENES[sc] ? ' withphoto' : ''}">${scene(sc, '(min-width:900px) 50vw, 100vw')}<div class="ph"><div><span class="eyebrow">${icon(ico)}${h(eyebrow)}</span><h3>${h(title)}</h3><p>${h(text)}</p></div>${lnk(path, 'more', 'Hamısı ' + ic('arrow'))}</div><div class="minis">${items.map(mini).join('')}</div></section>`;
   const perk = (i, t, s) => `<div class="perk7"><span class="pi">${ic(i)}</span><span><b>${t}</b><small>${s}</small></span></div>`;
   view.innerHTML = `<section class="hero7"><div class="hcopy"><span class="hpill">${icon('moon')}Azərbaycanın elektrik bazarı</span>
       <h1>Layihəni işıqlandır, <em>bütün elektrik malları bir məkanda</em></h1>
@@ -333,10 +333,10 @@ on('/', async () => {
   <div class="sec"><h2>Əsas kateqoriyalar</h2>${lnk('/s', '', `Bütün ${d.categories.length} kateqoriya ${ic('arrow')}`)}</div>
   <div class="cats7">${d.categories.map((c) => lnk('/c/' + c.slug, 'cat7', `<span class="cimg" style="--tint:${tint(c.icon)}">${pic(CAT_PHOTO[c.icon] || '') || categoryArt(c.icon)}</span><span class="ct"><b>${h(c.name)}</b><small>${c.count} məhsul</small></span>`)).join('')}</div>
   <div class="sec"><div class="sh"><h2>Günün top təklifləri</h2>${maxOff ? `<span class="pill7 amber">−${maxOff}%-dək endirim</span>` : ''}</div>${lnk('/s', '', 'Hamısı ' + ic('arrow'))}</div>${grid(d.featured)}
-  <div class="duo7">${panel('solar', 'Günəş enerjisi', 'Evinə günəş enerjisi', 'Panellər, invertorlar və akkumulyatorlar rəsmi zəmanətlə.', to('solar'), sol.slice(0, 2), true)}
-    ${panel('meter', 'Peşəkarlar üçün', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri, bir neçə mağazadan.', to('meter'), [...met.slice(0, 1), ...drl.slice(0, 1)])}</div>
+  <div class="duo7">${panel('solar', 'Günəş enerjisi', 'Evinə günəş enerjisi', 'Panellər, invertorlar və akkumulyatorlar rəsmi zəmanətlə.', to('solar'), sol.slice(0, 2), true, 'hero-solar')}
+    ${panel('meter', 'Peşəkarlar üçün', 'Ustanın alətləri', 'Ölçü cihazları və elektrik alətləri, bir neçə mağazadan.', to('meter'), [...met.slice(0, 1), ...drl.slice(0, 1)], false, 'cat-drill')}</div>
   <div class="sec"><h2>Təsdiqlənmiş tərəfdaş satıcılar</h2>${lnk('/sell', '', 'Satıcı ol ' + ic('arrow'))}</div>
-  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}`)).join('')}</div>`;
+  <div class="sellers7">${d.sellers.map((s) => lnk('/store/' + s.slug, 'spill', `${ava(s.store_name, s.id)}<span><b>${h(s.store_name)}</b><span class="verified">${icon('check')} Yoxlanılıb</span></span>${stars(s.rating)}${ic('arrow')}`)).join('')}</div>`;
 });
 const catHead = (c, n) => { const k = CAT_SCENE[c.icon]; return `<div class="chead${SCENES[k] ? '' : ' nophoto'}" style="--tint:${tint(c.icon)}">${scene(k, '100vw', true) || `<span class="fbimg">${pic(CAT_PHOTO[c.icon] || '', '', true)}</span>`}<div class="cap"><span class="eyebrow">Kateqoriya</span><h1>${h(c.name)}</h1><p>${n} məhsul, bir neçə yoxlanmış mağazadan</p></div></div>`; };
 async function listing(q, { category, seller, title }) {
@@ -360,8 +360,9 @@ async function listing(q, { category, seller, title }) {
   const chipF = (f) => f.key !== 'brand' && f.key !== 'seller_name' && f.values.length <= 14;
   const fvals = (f) => chipF(f) ? `<div class="fchips">${f.values.map((v) => `<a class="fchip${v.selected ? ' on' : ''}" href="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" data-go="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" aria-pressed="${v.selected}">${h(fmtVal(f, v.value))}<span class="cnt">${v.count}</span></a>`).join('')}</div>`
     : `<div class="vals">${f.values.map((v) => `<label class="check"><input type="checkbox" data-go="${h(self({ [f.param]: sel(f.param, v.value).join(',') }))}" ${v.selected ? 'checked' : ''}> ${h(fmtVal(f, v.value))} <span class="cnt">${v.count}</span></label>`).join('')}</div>`;
-  view.innerHTML = `${crumbs([heading])}${storeHead}
-  <div class="lhead7"><a class="back" href="/s" data-go="${category || seller ? '/s' : '/'}" aria-label="Geri">${icon('back')}</a><h1>${h(heading)} <span class="cnt">(${d.total} məhsul)</span></h1>
+  const ph = d.category && SCENES[CAT_SCENE[d.category.icon]]; // a category with a photo opens with it; its title then lives there
+  view.innerHTML = `${crumbs([heading])}${ph ? catHead(d.category, d.total) : ''}${storeHead}
+  <div class="lhead7${ph ? ' slim' : ''}"><a class="back" href="/s" data-go="${category || seller ? '/s' : '/'}" aria-label="Geri">${icon('back')}</a>${ph || so ? `<b class="lt">${so ? 'Məhsullar' : h(heading)} <span class="cnt">(${d.total} məhsul)</span></b>` : `<h1>${h(heading)} <span class="cnt">(${d.total} məhsul)</span></h1>`}
     <label class="sortl">Sırala:<select id="sort" aria-label="Sıralama">${sortOpts}</select></label></div>
   <div class="mtools"><button class="btn night" id="fopen">${icon('filter')} Filtrlər${active.length ? ` (${active.length})` : ''}</button><select id="sort2" aria-label="Sıralama">${sortOpts}</select></div>
   <div class="layout"><div class="scrim" id="scrim"></div><aside class="facets" id="facets" aria-label="Filtrlər"><div class="sheet-head"><b>Texniki filtrlər</b>${active.length ? `<a class="clr" href="${h(clearAll)}" data-go="${h(clearAll)}">Təmizlə</a>` : ''}<button class="btn ghost sm" id="fclose" aria-label="Bağla">${icon('x')}</button></div>
@@ -396,11 +397,10 @@ on('/p/:id', async (q, id) => {
       <div class="gt info"><span class="gi">${ic('shield')}</span><span>${p.warranty_months} ay zəmanət</span></div><div class="gt info"><span class="gi">${ic('truck')}</span><span>${seller.delivery_fee_qepik ? 'Mağazadan çatdırılma' : 'Pulsuz çatdırılma'}</span></div></div></div>
    <div class="pinfo"><div class="pmeta"><span class="mono">SKU: ${h(p.sku)} • ${h(p.brand_name)}</span>${stars(seller.rating)}</div><h1>${h(p.title)}</h1>
     ${specs.length ? `<div class="spills">${specs.slice(0, 4).map((s) => `<span>${h(s.label)}: <b>${val(s)}</b></span>`).join('')}</div>` : ''}
-    <div class="pricebox"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span><span class="save">−${azn(p.compare_at_qepik - p.price_qepik)}</span>` : ''}<div class="vat">ƏDV daxil, ${p.warranty_months} ay rəsmi zəmanət${p.part_number ? `, part: <span class="mono">${h(p.part_number)}</span>` : ''}</div></div>
-    ${p.stock > 0 ? `<div class="qcard"><span class="ql">Say</span><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><span class="st ${p.stock <= 5 ? 'warn' : 'ok'}">Stokda: ${p.stock} ədəd</span></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}
-    <div class="offers"><div class="oh"><b>Satıcı təklifi</b><span class="muted">1 təklif</span></div>
-      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(seller.rating)}</span><span class="osm muted">${dlv}</span></span></a>
-        <div class="op"><span class="price">${azn(p.price_qepik)}</span>${p.stock > 0 ? `<button class="btn buy" id="add">${icon('cart')} Səbətə at</button>` : ''}</div></div>
+    <div class="buy8"><div class="pricebox"><span class="price">${azn(p.price_qepik)}</span>${d ? `<span class="old">${azn(p.compare_at_qepik)}</span><span class="save">−${azn(p.compare_at_qepik - p.price_qepik)}</span>` : ''}<div class="vat">ƏDV daxil, ${p.warranty_months} ay rəsmi zəmanət${p.part_number ? `, part: <span class="mono">${h(p.part_number)}</span>` : ''}</div></div>
+    ${p.stock > 0 ? `<div class="qcard"><span class="ql">Say</span><span class="qty"><button type="button" id="qm" aria-label="Azalt">${icon('minus')}</button><input id="qn" value="1" inputmode="numeric" aria-label="Say"><button type="button" id="qp" aria-label="Artır">${icon('plus')}</button></span><button class="btn buy lg" id="add">${icon('cart')} Səbətə at</button><span class="st ${p.stock <= 5 ? 'warn' : 'ok'}">Stokda: ${p.stock} ədəd</span></div>` : '<div class="banner bad">Bu məhsul hazırda stokda yoxdur.</div>'}</div>
+    <div class="offers">
+      <div class="offer"><a class="os" href="/store/${seller.slug}" data-go="/store/${seller.slug}">${ava(seller.store_name, seller.id)}<span><b>${h(seller.store_name)}</b><span class="osm"><span class="verified">${icon('check')} Yoxlanılıb</span>${stars(seller.rating)}</span><span class="osm muted">${dlv}</span></span></a>${ic('arrow')}</div>
       <ul class="oterms">${seller.pickup_address ? `<li>${ic('store')}<span>Özün götür: <b>${h(seller.pickup_address)}</b></span></li>` : ''}${seller.return_policy ? `<li>${ic('shield')}<span>${h(seller.return_policy)}</span></li>` : ''}</ul></div></div></div>
   <div class="pp7b"><section class="card"><h2>Texniki xüsusiyyətlər</h2><table class="spect"><tbody>${specs.map((s) => `<tr><th scope="row">${h(s.label)}</th><td>${val(s)}</td></tr>`).join('')}
       <tr><th scope="row">Zəmanət</th><td>${p.warranty_months} ay</td></tr><tr><th scope="row">İstehsal ölkəsi</th><td>${h(p.country)}</td></tr>${p.ean ? `<tr><th scope="row">EAN</th><td class="mono">${h(p.ean)}</td></tr>` : ''}</tbody></table></section>
@@ -523,10 +523,15 @@ const PORTAL = {
   seller: { kicker: 'Satıcı kabineti', title: 'Satıcı kabinetinə giriş', icon: 'store', note: 'Məhsullar, sifarişlər, maliyyə və komanda. Hər işçi öz hesabı ilə daxil olur.', reg: ['/sell', 'Mağazanız yoxdur?', 'Mağaza aç'] },
   admin: { kicker: 'Platforma idarəetməsi', title: 'Admin paneli', icon: 'shield', note: 'Yalnız platforma administratorları üçün.', reg: null }
 };
+const SIDE = {
+  buyer: ['hero-light', [['shield', 'Yoxlanmış satıcılar', 'VÖEN və sənədlə təsdiq'], ['cart', 'Bir səbət', 'Bir neçə mağazadan birlikdə'], ['card', 'Kart və ya nağd', 'Qapıda ödəniş də var']]],
+  seller: ['cat-breaker', [['tag', 'Kateqoriyaya görə 4–12% komissiya', 'Yalnız satışdan tutulur'], ['truck', 'Öz çatdırılma qiymətiniz', 'Pulsuz çatdırılma həddini siz təyin edirsiniz'], ['lock', 'Ayrıca satıcı kabineti', 'Öz giriş ünvanı, öz parolu; hər işçiyə ayrıca hesab']]]
+};
+const authSide = (p) => !SIDE[p] ? '' : `<aside class="aside8">${scene(SIDE[p][0], '(min-width:960px) 480px, 1px')}<img class="lgo" src="brand/lucemoon-logo-dark.svg" alt="" width="158" height="36"><ul>${SIDE[p][1].map(([i, t, x]) => `<li>${ic(i)}<span><b>${t}</b>${x}</span></li>`).join('')}</ul></aside>`;
 function authPage(p, q) {
   const P = PORTAL[p];
   if (portal() === p && !S.me.user.must_change_pw) return go(q.next || HOME[p]);
-  view.innerHTML = `<div class="authx ${p}"><div class="authcard">
+  view.innerHTML = `<div class="authx ${p}">${authSide(p)}<div class="authcard">
     <div class="ahead"><span class="aico">${icon(P.icon)}</span><span class="kicker">${P.kicker}</span><h1>${P.title}</h1><p class="muted small">${P.note}</p></div>
     ${S.me && S.me.user ? `<p class="banner small"><span>Siz hazırda başqa kabinetə daxil olmusunuz:</span> <b>${h(S.me.user.email)}</b><br><span>Buradan daxil olsanız, o kabinetdən çıxacaqsınız.</span></p>` : ''}
     <form id="lf"><label>E-poçt<input name="email" type="email" required autocomplete="username" inputmode="email"></label>
@@ -563,7 +568,7 @@ on('/seller/login', (q) => authPage('seller', q));
 on('/admin/login', (q) => authPage('admin', q));
 async function logout() { await api('POST', '/auth/logout'); await loadMe(); go('/'); toast('Hesabdan çıxdınız'); }
 on('/register', async () => {
-  view.innerHTML = `<div class="authx buyer"><div class="authcard"><div class="ahead"><span class="aico">${icon('user')}</span><span class="kicker">Alıcı kabineti</span><h1>Qeydiyyat</h1><p class="muted small">Satıcı kimi qeydiyyat üçün <a href="/sell" data-go="/sell">Mağaza aç</a> səhifəsindən istifadə edin.</p></div>
+  view.innerHTML = `<div class="authx buyer">${authSide('buyer')}<div class="authcard"><div class="ahead"><span class="aico">${icon('user')}</span><span class="kicker">Alıcı kabineti</span><h1>Qeydiyyat</h1><p class="muted small">Satıcı kimi qeydiyyat üçün <a href="/sell" data-go="/sell">Mağaza aç</a> səhifəsindən istifadə edin.</p></div>
     ${DEMO ? '<p class="banner small">Demo rejimi: hesab yalnız bu brauzerdə yaranır.</p>' : ''}<form id="rf"><label>Ad, soyad<input name="name" required autocomplete="name"></label><label>E-poçt<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
     <label>Telefon<input name="phone" value="+994" required type="tel" inputmode="tel" autocomplete="tel"></label><label>Parol (ən az 8 simvol)<span class="pwrap"><input name="password" type="password" minlength="8" required autocomplete="new-password"><button type="button" class="eye" aria-label="Parolu göstər">${icon('eye')}</button></span></label>
     <button class="btn block">Qeydiyyatdan keç</button><p id="re" class="small" style="color:var(--bad)" role="alert"></p></form>
