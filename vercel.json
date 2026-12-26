@@ -1,7 +1,7 @@
 {
   "framework": null,
   "installCommand": "npm install",
-  "buildCommand": "npm run build:demo && cp demo/look.html demo/dist/look.html && cp demo/sc.html demo/dist/sc.html",
+  "buildCommand": "npm run build:demo && cp demo/look.html demo/dist/look.html && cp demo/sc.html demo/dist/sc.html && node demo/proto.mjs",
   "outputDirectory": "demo/dist",
   "cleanUrls": true,
   "trailingSlash": false,
