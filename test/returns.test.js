@@ -61,9 +61,9 @@ test('returns', async (t) => {
     const o = await order(); shift += 8 * day; await relog(); const b0 = await balance(); assert.ok(b0.available > 0);
     const id = (await o.ask([{ id: o.items[0].id, qty: 3 }])).body.id; const x = await q('SELECT * FROM order_returns WHERE id=?', [id]); const net = x.amount_qepik - x.commission_qepik;
     let b = await balance(); assert.deepEqual([b.held, b.available], [net, b0.available - net]);
-    const pay = await call('POST', '/admin/payouts', { seller_id: 1 }, adm); assert.equal(pay.status, 201); assert.equal(await num('SELECT amount_qepik AS v FROM payouts WHERE id=?', [pay.body.id]), b0.available - net); assert.equal((await balance()).available, 0);
+    const pay = await call('POST', '/admin/payouts', { seller_id: 1, off_day: true }, adm); assert.equal(pay.status, 201); assert.equal(await num('SELECT amount_qepik AS v FROM payouts WHERE id=?', [pay.body.id]), b0.available - net); assert.equal((await balance()).available, 0);
     await sell(id, 'accepted'); await sell(id, 'refunded'); b = await balance(); assert.deepEqual([b.held, b.available], [0, 0]);
-    const late = (await o.ask([{ id: o.items[1].id, qty: 1 }])).body.id; await sell(late, 'accepted'); await sell(late, 'refunded'); assert.ok((await balance()).available < 0); assert.equal((await call('POST', '/admin/payouts', { seller_id: 1 }, adm)).body.error, 'nothing_to_pay'); await books();
+    const late = (await o.ask([{ id: o.items[1].id, qty: 1 }])).body.id; await sell(late, 'accepted'); await sell(late, 'refunded'); assert.ok((await balance()).available < 0); assert.equal((await call('POST', '/admin/payouts', { seller_id: 1, off_day: true }, adm)).body.error, 'nothing_to_pay'); await books();
   });
 
   await t.test('declined: the buyer has a week to ask the platform, whose word is final', async () => {

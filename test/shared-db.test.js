@@ -66,7 +66,7 @@ test('several buyers and clicks at the same moment', { skip: !isPg && 'needs Pos
     const so = (await hit('GET', '/seller/orders', {}, sel)).body.find((x) => x.number === o.number);
     for (const [to, extra] of [['accepted'], ['packed'], ['shipped', { tracking: 'T1' }], ['delivered']]) assert.equal((await hit('POST', `/seller/orders/${so.id}/status`, { to, ...extra }, sel)).status, 200);
     await hit('POST', '/admin/release-holds', {}, adm);
-    const rs = await Promise.all([1, 2, 3].map(() => hit('POST', '/admin/payouts', { seller_id: so.seller_id }, adm)));
+    const rs = await Promise.all([1, 2, 3].map(() => hit('POST', '/admin/payouts', { seller_id: so.seller_id, off_day: true }, adm)));
     assert.deepEqual(rs.map((r) => r.status).sort(), [201, 409, 409]);
     const id = rs.find((r) => r.status === 201).body.id;
     assert.deepEqual((await Promise.all([1, 2].map(() => hit('POST', `/admin/payouts/${id}/paid`, {}, adm)))).map((r) => r.status).sort(), [200, 404]);

@@ -3,6 +3,7 @@ import { assertTransition, canTransition } from './status.js';
 import { makeReturns } from './returns.js';
 import { makeReviews, starsBy } from './reviews.js';
 import { commissionFor, resolveCommissionBps } from './commission.js';
+import { createTerms, payoutDay, pilotOf } from './terms.js';
 import { MockPaymentProvider } from './payment.js';
 import { tokens, matches } from './search.js';
 import { toQepik, formatAzn } from './money.js';
@@ -77,6 +78,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
   const setting = async (k, def) => { const r = await db.get('SELECT value FROM settings WHERE key=?', [k]); return r ? r.value : def; };
   const settingInt = async (k, def) => Number(await setting(k, def));
+  const terms = createTerms({ db, now });
   // All changes of one action, or none. lock: name of what the action changes ('order:12'); on PostgreSQL a second
   // action on the same thing waits until the first is saved. The SQLite adapters handle one request at a time, so they have no lock.
   async function tx(fn, lock = null) {
@@ -490,6 +492,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { body: { ok: true } };
   });
   r('POST', '/auth/logout', async ({ token }) => { if (token) await db.run('DELETE FROM sessions WHERE token=?', [token]); return { body: { ok: true }, setToken: '' }; });
+  r('GET', '/seller-terms', async () => ({ body: await terms.publicTerms() }));
   r('GET', '/me', async ({ user }) => {
     const features = { reset: !!mail, documents: !!files, letters: !!mail };
     if (!user) return { body: { user: null, features } };
@@ -554,8 +557,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (sort) items.sort(sort);
     const prices = rows.map((p) => p.price_qepik);
     const store = query.seller ? await db.get(`SELECT s.id, s.store_name, s.slug, sr.a AS rating, COALESCE(sr.n,0) AS review_count, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
-      (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
-    return { body: { category: cat && { ...cat, attributes: await attributeDefs(cat.id) }, store: store || null, total: items.length, items: items.slice(0, Math.min(5000, Math.max(120, Number(query.limit) || 0))).map(publicProduct), facets,
+      s.pilot_no, s.pilot_from, (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
+    const offer = store && pilotOf(store, await terms.get('pilot_days'), now());
+    const founder = (x) => { if (!x) return x; const { pilot_no, pilot_from, ...rest } = x; return { ...rest, founder: !!offer && offer.phase !== 'free' }; };
+    return { body: { category: cat && { ...cat, attributes: await attributeDefs(cat.id) }, store: founder(store) || null, total: items.length, items: items.slice(0, Math.min(5000, Math.max(120, Number(query.limit) || 0))).map(publicProduct), facets,
       price_range: prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0] } };
   });
   r('GET', '/catalog/products/:id', async ({ params }) => {
@@ -599,9 +604,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       for (const l of q.groups.flatMap((g) => g.lines).sort(byProduct)) {
         if (!(await db.run('UPDATE products SET stock=stock-? WHERE id=? AND stock>=?', [l.qty, l.productId, l.qty])).changes) throw new HttpError(409, 'cart_changed');
       }
+      const chosen = await terms.all();
       for (const g of q.groups) {
-        let comm = 0;
-        const lines = await each(g.lines, async (l) => { const c = await commissionFor(db, g.seller.id, l.category_id, l.line_qepik); comm += c.amount; return { ...l, c }; });
+        let comm = 0; const offer = { pilot: await terms.pilot(g.seller.id), discount: chosen.pilot_discount_bps, min: chosen.min_commission_qepik };
+        const lines = await each(g.lines, async (l) => { const c = await commissionFor(db, g.seller.id, l.category_id, l.line_qepik, offer); comm += c.amount; return { ...l, c }; });
         const status = method === 'card' ? 'pending_payment' : 'placed';
         const soId = Number((await db.run(`INSERT INTO seller_orders (order_id, seller_id, status, delivery_method, items_qepik, delivery_fee_qepik, commission_qepik, created_at, updated_at)
           VALUES (?,?,?,?,?,?,?,?,?)`, [orderId, g.seller.id, status, g.delivery_method, g.items_qepik, g.delivery_fee_qepik, comm, t, t])).lastInsertRowid);
@@ -909,13 +915,13 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { body: { ok: true } };
   });
   r('GET', '/seller/finance', { seller: 'finance:read' }, async ({ seller }) => {
-    await sweepCompleted();
+    await sweepCompleted(); const t = await terms.all(), pilot = await terms.pilot(seller.id);
     const entries = (await db.all(`SELECT le.kind, le.amount_qepik, le.available_at, le.created_at, o.number FROM ledger_entries le
       LEFT JOIN seller_orders so ON so.id=le.seller_order_id LEFT JOIN orders o ON o.id=so.order_id
       WHERE le.account='seller_payable' AND le.seller_id=? ORDER BY le.id DESC LIMIT 200`, [seller.id])).map((e) => ({ ...e, amount_qepik: -e.amount_qepik }));
     const commission = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders WHERE seller_id=? AND status IN ('delivered','completed')`, [seller.id])).v - (await db.get("SELECT COALESCE(SUM(x.commission_qepik),0) AS v FROM order_returns x JOIN seller_orders so ON so.id=x.seller_order_id WHERE so.seller_id=? AND x.status='refunded'", [seller.id])).v;
     return { body: { balance: await sellerBalance(seller.id), entries, commission_total: commission, hold_days: await settingInt('hold_days', 14),
-      payouts: await db.all('SELECT * FROM payouts WHERE seller_id=? ORDER BY id DESC', [seller.id]), commission_bps: await resolveCommissionBps(db, seller.id, null) } };
+      payouts: await db.all('SELECT * FROM payouts WHERE seller_id=? ORDER BY id DESC', [seller.id]), commission_bps: await resolveCommissionBps(db, seller.id, null, { pilot, discount: t.pilot_discount_bps }), pilot, min_commission_qepik: t.min_commission_qepik, min_payout_qepik: t.min_payout_qepik, payout_day: payoutDay(now()) } };
   });
   r('GET', '/seller/store', { seller: 'orders:read' }, async ({ seller }) => ({ body: await storeFor(seller) }));
   r('PUT', '/seller/store', { seller: 'store:write' }, async ({ seller, body, user }) => {
@@ -1025,7 +1031,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   r('GET', '/admin/sellers', { admin: true }, async ({ query }) => ({
     body: await each(await db.all(`SELECT s.*, u.email AS owner_email, u.name AS owner_name, (SELECT pct_bps FROM commission_rules WHERE scope='seller' AND ref_id=s.id) AS commission_bps,
       (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS products
-      FROM sellers s LEFT JOIN seller_members m ON m.seller_id=s.id AND m.role='owner' LEFT JOIN users u ON u.id=m.user_id ${query.status ? 'WHERE s.status=?' : ''} ORDER BY s.id DESC`, query.status ? [query.status] : []), async (s) => (files ? { ...s, documents: await docList(s.id) } : s))
+      FROM sellers s LEFT JOIN seller_members m ON m.seller_id=s.id AND m.role='owner' LEFT JOIN users u ON u.id=m.user_id ${query.status ? 'WHERE s.status=?' : ''} ORDER BY s.id DESC`, query.status ? [query.status] : []), async (s) => ({ ...s, pilot: await terms.pilot(s.id), ...(files ? { documents: await docList(s.id) } : {}) }))
   }));
   if (mail) r('GET', '/admin/emails', { admin: true }, async () => ({ body: { preview: !!mail.preview, sending: !!mail.send,
     list: await db.all(`SELECT id, to_addr, kind, subject, status, created_at, sent_at${mail.preview ? ', body' : ''} FROM emails ORDER BY id DESC LIMIT 100`) } }));
@@ -1036,11 +1042,17 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const reason = decision === 'approve' ? null : str(body, 'reason', { min: 3, max: 300 });
     // the site promises buyers that a store is checked by its papers
     if (files && to === 'approved' && s.status !== 'suspended' && !await db.get("SELECT 1 AS x FROM seller_documents WHERE seller_id=? AND kind='voen'", [s.id])) throw new HttpError(409, 'documents_missing');
-    await db.run('UPDATE sellers SET status=?, reject_reason=? WHERE id=?', [to, reason, s.id]);
-    await audit(user.id, 'seller.' + decision, 'seller', s.id, { reason });
+    const place = await tx(async () => {
+      await db.run('UPDATE sellers SET status=?, reject_reason=? WHERE id=?', [to, reason, s.id]);
+      const no = to === 'approved' && s.status !== 'suspended' ? await terms.givePlace(s.id) : null;
+      await audit(user.id, 'seller.' + decision, 'seller', s.id, { reason, ...(no ? { pilot_no: no } : {}) });
+      return no;
+    }, 'pilot');
+    const free = place ? await terms.get('pilot_days') : 0;
+    if (place) await notify({ sellerId: s.id, text: `İlk mağazalardan birisiniz: ${free} gün komissiya 0%` });
     await notify({ sellerId: s.id, text: decision === 'approve' ? 'Mağazanız təsdiqləndi. İndi məhsul əlavə edə bilərsiniz.' : `Mağaza statusu: ${to}. Səbəb: ${reason}` });
     await letter(await ownerEmail(s.id), 'store_' + decision, decision === 'approve' ? 'Mağazanız təsdiqləndi' : decision === 'reject' ? 'Mağaza müraciəti rədd edildi' : 'Mağazanız dayandırıldı',
-      ['Salam!', '', decision === 'approve' ? `“${s.store_name}” mağazası təsdiqləndi. İndi məhsul əlavə edə bilərsiniz.` : `“${s.store_name}”: ${decision === 'reject' ? 'müraciət rədd edildi' : 'mağaza dayandırıldı'}.`, ...(reason ? [`Səbəb: ${reason}`] : []), '', 'Satıcı kabineti:'], '/seller');
+      ['Salam!', '', decision === 'approve' ? `“${s.store_name}” mağazası təsdiqləndi. İndi məhsul əlavə edə bilərsiniz.${place ? ` İlk mağazalardan birisiniz: ${free} gün komissiya 0%.` : ''}` : `“${s.store_name}”: ${decision === 'reject' ? 'müraciət rədd edildi' : 'mağaza dayandırıldı'}.`, ...(reason ? [`Səbəb: ${reason}`] : []), '', 'Satıcı kabineti:'], '/seller');
     return { body: { ok: true } };
   });
   r('PUT', '/admin/sellers/:id', { admin: true }, async ({ params, body, user }) => {
@@ -1087,12 +1099,14 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await audit(user.id, 'category.add_attribute', 'category', c.id, { key, type });
     return { status: 201, body: { ok: true } };
   });
-  r('GET', '/admin/settings', { admin: true }, async () => ({ body: { default_commission_bps: (await db.get("SELECT pct_bps FROM commission_rules WHERE scope='default'")).pct_bps, hold_days: await settingInt('hold_days', 14), vat_bps: await settingInt('vat_bps', 1800) } }));
+  r('GET', '/admin/settings', { admin: true }, async () => ({ body: { default_commission_bps: (await db.get("SELECT pct_bps FROM commission_rules WHERE scope='default'")).pct_bps, hold_days: await settingInt('hold_days', 14), vat_bps: await settingInt('vat_bps', 1800), ...await terms.publicTerms() } }));
   r('PUT', '/admin/settings', { admin: true }, async ({ body, user }) => {
     const bps = int(body, 'default_commission_bps', { max: 5000 }); const hold = int(body, 'hold_days', { max: 60 });
+    const least = {}; for (const [k, f] of [['min_commission_qepik', 'min_commission'], ['min_payout_qepik', 'min_payout']]) if (body[f] !== undefined) { least[k] = money(body, f, { zero: true }); if (least[k] > 100000) bad('invalid', f); }
     await db.run("UPDATE commission_rules SET pct_bps=? WHERE scope='default'", [bps]);
     await db.run("INSERT INTO settings (key, value) VALUES ('hold_days', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [String(hold)]);
-    await audit(user.id, 'settings.update', 'settings', null, { bps, hold });
+    for (const [k, v] of Object.entries(least)) await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [k, String(v)]);
+    await audit(user.id, 'settings.update', 'settings', null, { bps, hold, ...least });
     return { body: { ok: true } };
   });
   r('GET', '/admin/orders', { admin: true }, async () => ({
@@ -1113,16 +1127,18 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await sweepCompleted();
     const sellers = await each(await db.all("SELECT id, store_name, iban FROM sellers WHERE status IN ('approved','suspended')"), async (s) => ({ ...s, ...await sellerBalance(s.id) }));
     const payouts = await db.all('SELECT p.*, s.store_name FROM payouts p JOIN sellers s ON s.id=p.seller_id ORDER BY p.id DESC');
-    return { body: { sellers, payouts } };
+    return { body: { sellers, payouts, min_payout_qepik: await terms.get('min_payout_qepik'), payout_day: payoutDay(now()) } };
   });
   r('POST', '/admin/payouts', { admin: true }, async ({ body, user }) => {
     const s = await db.get('SELECT * FROM sellers WHERE id=?', [int(body, 'seller_id', { min: 1 })]); if (!s) notFound();
     const id = await tx(async () => {
       const { available } = await sellerBalance(s.id);
       if (available <= 0) throw new HttpError(409, 'nothing_to_pay');
+      if (available < await terms.get('min_payout_qepik')) throw new HttpError(409, 'payout_below_min'); // waits for the next payout
+      const onDay = payoutDay(now()).today; if (!onDay && body.off_day !== true) throw new HttpError(409, 'not_payout_day'); // another day only when the admin says so
       const id = Number((await db.run("INSERT INTO payouts (seller_id, amount_qepik, status, iban, created_at) VALUES (?,?,'approved',?,?)", [s.id, available, s.iban, iso()])).lastInsertRowid);
       await ledger('payout', [{ account: 'seller_payable', sellerId: s.id, payoutId: id, amount: available, availableAt: iso() }, { account: 'platform_cash', payoutId: id, amount: -available }]);
-      await audit(user.id, 'payout.approve', 'payout', id, { amount: available });
+      await audit(user.id, 'payout.approve', 'payout', id, { amount: available, ...(onDay ? {} : { off_day: true }) });
       await notify({ sellerId: s.id, text: 'Ödəniş təsdiqləndi, bank köçürməsi hazırlanır' });
       return id;
     }, 'seller:' + s.id);
@@ -1186,5 +1202,5 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
 export async function migrate(db) { // SQLite only; PostgreSQL gets its tables from supabase/migrations
   await db.exec(SCHEMA);
   // databases made before separate cabinets: add the new columns, ignore "duplicate column"
-  for (const sql of ["ALTER TABLE users ADD COLUMN must_change_pw INTEGER NOT NULL DEFAULT 0", "ALTER TABLE sessions ADD COLUMN portal TEXT NOT NULL DEFAULT 'buyer'"]) { try { await db.exec(sql); } catch {} }
+  for (const sql of ["ALTER TABLE users ADD COLUMN must_change_pw INTEGER NOT NULL DEFAULT 0", "ALTER TABLE sessions ADD COLUMN portal TEXT NOT NULL DEFAULT 'buyer'", 'ALTER TABLE sellers ADD COLUMN pilot_no INTEGER', 'ALTER TABLE sellers ADD COLUMN pilot_from TEXT']) { try { await db.exec(sql); } catch {} }
 }

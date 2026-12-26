@@ -123,7 +123,7 @@ export async function prerender(out, shell, site) {
     title: 'Mağazanı Lucemoon-da aç: 4–12% komissiya | Lucemoon',
     desc: 'Elektrik malları satırsınız? Lucemoon-da mağaza açın: kateqoriyaya görə 4–12% komissiya yalnız satışdan, ayrıca satıcı kabineti, sifariş və ödəniş uçotu.',
     data: [crumbsLd([['Ana səhifə', '/'], ['Mağaza aç', '/sell']])],
-    body: `<nav><a href="/">Ana səhifə</a> / Mağaza aç</nav><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p><ul><li>Kateqoriyaya görə 4–12% komissiya, yalnız satışdan tutulur</li><li>Ayrıca satıcı kabineti: məhsullar, sifarişlər, maliyyə, işçilər</li></ul>`
+    body: `<nav><a href="/">Ana səhifə</a> / Mağaza aç</nav><h1>Mağazanı Lucemoon-da aç</h1><p>Müraciətdən sonra admin sənədləri yoxlayır. Təsdiqdən sonra məhsul yerləşdirib sifariş qəbul edə bilərsiniz.</p><ul><li>Kateqoriyaya görə 4–12% komissiya, yalnız satışdan tutulur, hər məhsul sətri üçün ən azı 0.10 ₼</li><li>Pul çatdırılmadan 14 gün sonra açılır, çərşənbə axşamı və cümə günləri köçürülür</li><li>Ayrıca satıcı kabineti: məhsullar, sifarişlər, maliyyə, işçilər</li></ul>`
   });
 
   const today = new Date().toISOString().slice(0, 10);
