@@ -196,7 +196,7 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .offer .os{flex:1}
 .offer .osm:last-child{white-space:normal}
 .offer>.ic{color:#98A2B5}
-.offer .ava{width:46px;height:46px;border-radius:14px}
+.offer .os>.ava{width:46px;height:46px;border-radius:14px;display:grid}
 .oterms{padding:14px 16px 16px;background:#FAFBFD}
 .pp7b h2,#reviews h2{font-weight:700}
 .spect tr:nth-child(odd) th,.spect tr:nth-child(odd) td{background:#F7F9FC}
@@ -265,7 +265,7 @@ body:has(.cab) .foot .legal{margin:0;padding:0;border:0}
 @media(min-width:960px){
  .cab{margin-top:-24px}
  .side{box-shadow:none;overflow:visible}
- .side::before{content:"";position:absolute;top:0;bottom:0;right:100%;width:50vw;background:var(--night)}
+ .side::before{content:"";position:absolute;top:0;bottom:0;right:calc(100% - 2px);width:50vw;background:var(--night)}
  .side a.on{box-shadow:none;background:rgb(255 255 255/.13)}
  .side a.on::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--buy)}
  .side .snav a{position:relative}
@@ -290,6 +290,8 @@ body:has(.cab) .foot .legal{margin:0;padding:0;border:0}
 .toolbar select{border-color:#CDD5E1;border-radius:var(--r2)}
 .top2>.st{flex:none}
 .lines{border-color:var(--line)}
+.lines>div>span:last-child,.cmain .list>div>b{flex:none}
+.summary>.tot:only-child{border-top:0;padding-top:0}
 .t7 td:first-child .mono{white-space:nowrap}
 @media(min-width:1100px){.dash7{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 /* phone: each order is a small card row instead of a squeezed table, a product keeps price and stock on one line */
