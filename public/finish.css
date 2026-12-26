@@ -48,7 +48,7 @@ tbody tr:hover td{background:#F8FAFD}
  .hero7{display:flex;align-items:center;min-height:468px}
  .hero7 .hpic{position:absolute;inset:0 0 0 34%;min-height:0}
  .hero7 .hpic img{object-position:50% 58%!important}
- .hero7 .hpic::after{background:linear-gradient(90deg,var(--night) 0,rgb(15 33 71/.82) 16%,rgb(15 33 71/.38) 36%,rgb(15 33 71/0) 58%)}
+ .hero7 .hpic::after{left:-2px;background:linear-gradient(90deg,var(--night) 1%,rgb(15 33 71/.82) 16%,rgb(15 33 71/.38) 36%,rgb(15 33 71/0) 58%)}
  .hero7 .hcopy{margin:0;padding:48px 56px 84px;max-width:660px}
  .hero7 h1{font-size:clamp(40px,3.9vw,52px);line-height:1.08;margin:20px 0 16px}
  .hero7 p{font-size:17px;color:#D5DEF2}}

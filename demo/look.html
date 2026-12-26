@@ -13,7 +13,7 @@ await W.__DEMO_API__('GET','/me');
 if(q.has('role')){const r=q.get('role');if(r)await W.__DEMO_API__('POST','/demo/switch',{email:r});else await W.__DEMO_API__('POST','/auth/logout')}
 if(q.get('order')){for(const [n,items] of [['Elçin Quliyev',[{productId:1,qty:1},{productId:10,qty:6}]],['Nigar Əliyeva',[{productId:21,qty:1}]]])await W.__DEMO_API__('POST','/checkout',{items,pickupSellers:[],paymentMethod:'cod',buyer:{name:n,phone:'+994501112233',city:'Bakı',address:'Nümunə küç. 1'}})}
 await wait(900);B.innerHTML='';
-const fs=await Promise.all(us.map(frame));await wait(+(q.get('t')||3500));
+const gl=q.has('gl');const fs=await Promise.all(us.map(u=>frame(gl?'/about':u)));if(gl){await wait(2500);fs.forEach((f,i)=>{const W=f.contentWindow;W.HTMLCanvasElement.prototype.getContext=()=>({getExtension:()=>null});W.lmGo(us[i])})}await wait(+(q.get('t')||3500));
 document.querySelectorAll('vercel-live-feedback').forEach(e=>e.remove());fs.forEach((f,i)=>{const d=f.contentDocument;d.querySelectorAll('img').forEach(m=>m.loading='eager');d.querySelectorAll('vercel-live-feedback').forEach(e=>e.remove());d.documentElement.style.scrollBehavior='auto';d.documentElement.style.scrollbarWidth='none';f.contentWindow.scrollTo(0,y[i%y.length]);const c=q.get('click');if(c){const e=d.querySelector(c);e&&e.click()}});
 await wait(1800);
 const over=fs.map((f,i)=>{const d=f.contentDocument,bad=[...d.body.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>w+1&&!e.closest('.snav,.sellers7,.tscroll,.tcard,.toolbar,.fly,.scene,.hero7,.v3d')&&getComputedStyle(e).position!=='fixed'}).slice(0,3).map(e=>e.className||e.tagName);return us[i]+' h='+d.documentElement.scrollHeight+(bad.length?' OVER '+bad.join(';'):'')});
