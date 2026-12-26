@@ -5,6 +5,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { LIVE } from '../supabase/functions/api/config.js';
 
 const root = new URL('..', import.meta.url).pathname, out = join(root, 'demo/dist');
 const SERVER = process.argv.includes('--server');
@@ -29,15 +30,19 @@ cpSync(join(root, 'public/brand'), join(out, 'brand'), { recursive: true });
 let html = readFileSync(join(root, 'public/index.html'), 'utf8');
 if (!SERVER) html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Lucemoon: interactive demo of an online marketplace for electrical goods where many sellers each run their own store cabinet and buyers shop by technical specs. Browse cables, breakers, sockets, lighting, tools and solar parts, filter by amperage or cross-section, check out with a mock card payment, then switch to the seller or admin role to accept orders, moderate products and pay out balances. Navy and amber design with a crescent-in-bulb logo, a photo hero of a lit living room, white product cards with amber add-to-cart buttons, a 360° product viewer, dark navy seller and admin sidebars and mobile bottom navigation, in Azerbaijani with a working Russian and English switch, similar to a modern multi-vendor e-commerce app.">')
   .replace('<script type="module" src="app.js"></script>', '<script type="module" src="boot.js"></script>\n<script type="module" src="app.js"></script>');
+const CARDS = !(SERVER && process.env.VERCEL_ENV === 'production') || !!LIVE.cards; // the live shop has no bank yet: cash on delivery only
+if (!CARDS) writeFileSync(join(out, 'site-config.js'), readFileSync(join(out, 'site-config.js'), 'utf8').replace('export const SITE = {', 'export const SITE = {\n  cards: false,'));
+if (SERVER) html = html.replace('Demo versiya: mağazalar və sifarişlər nümunədir.', '“Nümunə” yazılan mağazalara sifariş verilmir.');
 if (SERVER && process.env.VERCEL_ENV !== 'production') writeFileSync(join(out, 'site-config.js'), readFileSync(join(out, 'site-config.js'), 'utf8').replace('export const SITE = {', 'export const SITE = {\n  test: true,').replace(/googleClientId: '[^']*'/, "googleClientId: ''")); // Google sign-in is allowed only from the live address
 if (process.env.GOOGLE_CLIENT_ID && !(SERVER && process.env.VERCEL_ENV !== 'production')) { // Vercel variable wins over site-config.js
   const f = join(out, 'site-config.js');
   writeFileSync(f, readFileSync(f, 'utf8').replace(/googleClientId: '[^']*'/, `googleClientId: ${JSON.stringify(process.env.GOOGLE_CLIENT_ID.trim())}`));
 }
 writeFileSync(join(out, 'app.html'), html.replace('</title>', '</title>\n<meta name="robots" content="noindex">')); // shell for addresses with no ready page (cart, cabinets, search with filters)
+if (SERVER) writeFileSync(join(out, 'open.html'), html); // the same shell for products and stores added later: search engines may list them
 { // ready pages for search engines and link previews, sitemap.xml, robots.txt
   const { prerender } = await import('./prerender.js');
-  console.log('ready pages:', await prerender(out, html, process.env.SITE_URL || 'https://lucemoon.vercel.app'));
+  console.log('ready pages:', await prerender(out, html, process.env.SITE_URL || 'https://lucemoon.vercel.app', { samples: SERVER, cards: CARDS }));
 }
 await scenes();
 console.log('Demo built in', out);

@@ -219,7 +219,9 @@ test('Google sign-in: new buyer gets an account, a seller only with an existing 
   assert.equal((await g('new', 'buyer')).status, 200); // second time: same account
   assert.equal((await db.all("SELECT id FROM users WHERE email='yeni@gmail.com'")).length, 1);
   assert.equal((await g('new', 'seller')).status, 403); // no store with this e-mail
-  tokens.set('seller', claims({ email: 'satici1@demo.az' }));
+  tokens.set('sample', claims({ email: 'satici1@demo.az' })); assert.equal((await g('sample', 'seller')).status, 403); // a sample account is nobody's Google account
+  await db.run("UPDATE users SET email='sahib@example.com' WHERE email='satici1@demo.az'");
+  tokens.set('seller', claims({ email: 'sahib@example.com' }));
   const s = await g('seller', 'seller'); assert.equal(s.status, 200);
   assert.equal((await app.handle({ method: 'GET', path: '/seller/dashboard', body: {}, token: s.setToken, query: {} })).status, 200);
   tokens.set('admin', claims({ email: 'admin@demo.az' }));

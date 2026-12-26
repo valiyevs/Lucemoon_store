@@ -72,13 +72,17 @@ async function each(list, fn) { const out = []; for (const x of list) out.push(a
 // mail: { site, send, preview } turns on password reset by e-mail and letters about orders. site: address used in links.
 //   send({ to, subject, text }): hands a letter to a mail service. Without it letters are only written down ('kept').
 //   preview: the admin may read the letters (test address only: a reset letter opens the account it is about).
+// sampleOrders: false closes the sample stores: their goods stay in the catalogue, marked as samples, after the real ones, and only a
+//   sample account can order them. A store is a sample when its owner's account is a sample account (@demo.az).
 // files: { put(key, bytes, type), get(key), del(key) } is private storage; it turns on the stores' papers.
-export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false, googleVerify = null, googleClientId = '', state = {}, imageUrls = false, mail = null, files = null }) {
+export function createApp({ db, payment = new MockPaymentProvider(), now = () => new Date(), demo = false, googleVerify = null, googleClientId = '', state = {}, imageUrls = false, mail = null, files = null, sampleOrders = true }) {
   const iso = (d = now()) => d.toISOString();
   const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
   const setting = async (k, def) => { const r = await db.get('SELECT value FROM settings WHERE key=?', [k]); return r ? r.value : def; };
   const settingInt = async (k, def) => Number(await setting(k, def));
   const terms = createTerms({ db, now });
+  const SAMPLE = /@demo\.az$/i; // sample accounts: no mailbox, and nobody can register one
+  const IS_SAMPLE = sampleOrders ? '0' : "CASE WHEN EXISTS (SELECT 1 FROM seller_members sm JOIN users su ON su.id=sm.user_id WHERE sm.seller_id=s.id AND sm.role='owner' AND su.email LIKE '%@demo.az') THEN 1 ELSE 0 END";
   // All changes of one action, or none. lock: name of what the action changes ('order:12'); on PostgreSQL a second
   // action on the same thing waits until the first is saved. The SQLite adapters handle one request at a time, so they have no lock.
   async function tx(fn, lock = null) {
@@ -95,7 +99,6 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   const notifyAdmins = async (text) => { for (const a of await db.all("SELECT id FROM users WHERE role='admin' ORDER BY id")) await notify({ userId: a.id, text }); };
 
   /* ---------------- letters */
-  const SAMPLE = /@demo\.az$/i; // sample accounts have no mailbox
   async function letter(to, kind, subject, lines, path) {
     if (!mail || !to) return;
     const body = [...lines, ...(path ? ['', mail.site + path] : []), '', 'Lucemoon'].join('\n');
@@ -178,6 +181,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const email = str(body, 'email', { max: 120 }).toLowerCase(); if (!EMAIL.test(email)) bad('invalid', 'email');
     const phone = normPhone(body.phone); if (!PHONE.test(phone)) bad('invalid', 'phone');
     const pw = str(body, 'password', { min: 8, max: 128 });
+    if (SAMPLE.test(email)) bad('invalid', 'email');
     if (await db.get('SELECT 1 FROM users WHERE email=?', [email])) bad('email_taken', 'email');
     return { name, email, phone, pw };
   }
@@ -189,7 +193,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   const P_COLS = ['id', 'seller_id', 'category_id', 'brand_id', 'title', 'description', 'sku', 'part_number', 'ean', 'price_qepik', 'compare_at_qepik', 'stock', 'warranty_months', 'country', 'status', 'reject_reason', 'views', 'created_at', 'updated_at'].map((c) => 'p.' + c).join(', ');
   const P_IMAGE = "CASE WHEN p.image IS NULL THEN NULL ELSE '/api/images/' || p.id || '?v=' || replace(replace(replace(p.updated_at, ':', ''), '-', ''), '.', '') END AS image";
   const PRODUCT_SELECT = `SELECT ${imageUrls ? P_COLS + ', ' + P_IMAGE : 'p.*'}, b.name AS brand_name, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
-      s.store_name AS seller_name, s.slug AS seller_slug, sr.a AS seller_rating, pr.a AS rating, COALESCE(pr.n,0) AS review_count
+      s.store_name AS seller_name, s.slug AS seller_slug, ${IS_SAMPLE} AS sample, sr.a AS seller_rating, pr.a AS rating, COALESCE(pr.n,0) AS review_count
       FROM products p JOIN brands b ON b.id=p.brand_id JOIN categories c ON c.id=p.category_id JOIN sellers s ON s.id=p.seller_id ${starsBy('product_id', 'pr', 'p.id')} ${starsBy('seller_id', 'sr', 's.id')}`;
   async function attachAttrs(products) {
     if (!products.length) return products;
@@ -207,7 +211,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       .map((a) => ({ ...a, enum_values: a.enum_values ? JSON.parse(a.enum_values) : null, filterable: !!a.filterable, required: !!a.required }));
   }
   function publicProduct(p) {
-    const { views, reject_reason, ...rest } = p; return rest;
+    const { views, reject_reason, sample, ...rest } = p; return sample ? { ...rest, sample: true } : rest;
   }
 
   // get(fn) runs one check. The table upload passes one that notes every error of a row instead of stopping at the first.
@@ -348,7 +352,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     return { available: r.available - held, pending: r.pending, held, paid, in_transit: inTransit };
   }
 
-  async function quote(items, pickupSellerIds = []) {
+  async function quote(items, pickupSellerIds = [], user = null) {
     if (!Array.isArray(items) || !items.length) bad('empty_cart', 'items');
     if (items.length > 200) bad('invalid', 'items');
     const merged = new Map(); // the same product twice counts as one line, so stock is checked on the sum
@@ -358,8 +362,10 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) bad('invalid', 'qty');
       const p = await db.get(`${PRODUCT_SELECT} WHERE p.id=? AND p.status='approved' AND s.status='approved'`, [productId || 0]);
       if (!p) { problems.push({ productId, problem: 'unavailable' }); continue; }
-      if (p.stock < qty) problems.push({ productId: p.id, problem: 'stock', stock: p.stock });
+      if (p.sample && !SAMPLE.test(user?.email || '')) problems.push({ productId: p.id, problem: 'sample' });
+      else if (p.stock < qty) problems.push({ productId: p.id, problem: 'stock', stock: p.stock });
       const seller = await db.get('SELECT id, store_name, slug, delivery_fee_qepik, free_delivery_from_qepik, pickup_address FROM sellers WHERE id=?', [p.seller_id]);
+      if (p.sample) seller.sample = true;
       if (!groups.has(seller.id)) groups.set(seller.id, { seller, lines: [], items_qepik: 0 });
       const g = groups.get(seller.id);
       const line = p.price_qepik * qty;
@@ -425,6 +431,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     if (!c || !okIss || c.aud !== googleClientId || !(Number(c.exp) * 1000 > now().getTime()) || !(c.email_verified === true || c.email_verified === 'true') || !c.email)
       throw new HttpError(401, 'google_failed');
     const email = String(c.email).trim().toLowerCase();
+    if (!demo && SAMPLE.test(email)) throw new HttpError(403, 'google_no_account'); // whoever holds that mail domain is not our sample account
     let u = await db.get('SELECT * FROM users WHERE email=?', [email]);
     if (!u && portal === 'buyer') {
       const id = (await db.run('INSERT INTO users (email, phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)',
@@ -517,16 +524,18 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
                          (SELECT MIN(p.price_qepik) FROM products p JOIN sellers s ON s.id=p.seller_id WHERE ${live}) AS min_price
                          FROM categories c WHERE parent_id IS NULL ORDER BY sort`),
       async (c) => ({ ...c, brands: (await db.all(`SELECT b.name FROM products p JOIN sellers s ON s.id=p.seller_id JOIN brands b ON b.id=p.brand_id WHERE ${live.replace(/c\.id/g, '?')} GROUP BY b.id ORDER BY COUNT(*) DESC LIMIT 3`, [c.id])).map((b) => b.name) }));
-    const featured = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' AND p.compare_at_qepik IS NOT NULL ORDER BY p.id LIMIT 8`))).map(publicProduct);
+    const featured = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' AND p.compare_at_qepik IS NOT NULL ORDER BY sample, p.id LIMIT 8`))).map(publicProduct);
     const brands = await db.all(`SELECT b.name, COUNT(p.id) AS n FROM brands b JOIN products p ON p.brand_id=b.id AND p.status='approved' GROUP BY b.id ORDER BY n DESC LIMIT 12`);
-    const sellers = await db.all(`SELECT s.id, s.store_name, s.slug, sr.a AS rating, COALESCE(sr.n,0) AS review_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.status='approved' ORDER BY COALESCE(sr.a,0) DESC, COALESCE(sr.n,0) DESC, s.id`);
-    return { body: { categories: cats, featured, brands, sellers } };
+    const sellers = await db.all(`SELECT s.id, s.store_name, s.slug, ${IS_SAMPLE} AS sample, sr.a AS rating, COALESCE(sr.n,0) AS review_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.status='approved' ORDER BY sample, COALESCE(sr.a,0) DESC, COALESCE(sr.n,0) DESC, s.id`);
+    // how much of the catalogue is real, while there are sample stores in it
+    const samples = sampleOrders ? 0 : (await db.get(`SELECT COUNT(*) AS n FROM products p JOIN sellers s ON s.id=p.seller_id WHERE p.status='approved' AND s.status='approved' AND ${IS_SAMPLE}=1`)).n;
+    return { body: { categories: cats, featured, brands, sellers, samples } };
   });
   r('GET', '/catalog/categories', async () => ({ body: await each(await db.all('SELECT * FROM categories ORDER BY sort'), async (c) => ({ ...c, attributes: await attributeDefs(c.id) })) }));
   r('GET', '/catalog/products', async ({ query }) => {
     const cat = query.category ? await db.get('SELECT * FROM categories WHERE slug=?', [query.category]) : null;
     if (query.category && !cat) notFound();
-    let rows = await db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' ${cat ? 'AND (p.category_id=? OR c.parent_id=?)' : ''} ${query.seller ? 'AND s.slug=?' : ''}`,
+    let rows = await db.all(`${PRODUCT_SELECT} WHERE p.status='approved' AND s.status='approved' ${cat ? 'AND (p.category_id=? OR c.parent_id=?)' : ''} ${query.seller ? 'AND s.slug=?' : ''} ORDER BY sample, p.id`,
       [...(cat ? [cat.id, cat.id] : []), ...(query.seller ? [query.seller] : [])]);
     await attachAttrs(rows);
     const qt = tokens(query.q || '');
@@ -556,7 +565,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const sort = { price_asc: (a, b) => a.price_qepik - b.price_qepik, price_desc: (a, b) => b.price_qepik - a.price_qepik, new: (a, b) => b.id - a.id }[query.sort];
     if (sort) items.sort(sort);
     const prices = rows.map((p) => p.price_qepik);
-    const store = query.seller ? await db.get(`SELECT s.id, s.store_name, s.slug, sr.a AS rating, COALESCE(sr.n,0) AS review_count, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
+    const store = query.seller ? await db.get(`SELECT s.id, s.store_name, s.slug, ${IS_SAMPLE} AS sample, sr.a AS rating, COALESCE(sr.n,0) AS review_count, s.description, s.return_policy, s.delivery_fee_qepik, s.free_delivery_from_qepik, s.pickup_address, s.legal_type,
       s.pilot_no, s.pilot_from, (SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id AND p.status='approved') AS product_count FROM sellers s ${starsBy('seller_id', 'sr', 's.id')} WHERE s.slug=? AND s.status='approved'`, [query.seller]) : null;
     const offer = store && pilotOf(store, await terms.get('pilot_days'), now());
     const founder = (x) => { if (!x) return x; const { pilot_no, pilot_from, ...rest } = x; return { ...rest, founder: !!offer && offer.phase !== 'free' }; };
@@ -571,7 +580,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     const defs = await attributeDefs(p.category_id);
     const specs = defs.filter((d) => p.attrs[d.key] !== undefined).map((d) => ({ label: d.label, unit: d.unit, type: d.type, value: p.attrs[d.key] }));
     const seller = await db.get('SELECT id, store_name, slug, delivery_fee_qepik, free_delivery_from_qepik, pickup_address, return_policy FROM sellers WHERE id=?', [p.seller_id]);
-    const similar = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.category_id=? AND p.id<>? AND p.status='approved' AND s.status='approved' ORDER BY ABS(p.price_qepik-?) LIMIT 4`, [p.category_id, p.id, p.price_qepik]))).map(publicProduct);
+    const similar = (await attachAttrs(await db.all(`${PRODUCT_SELECT} WHERE p.category_id=? AND p.id<>? AND p.status='approved' AND s.status='approved' ORDER BY sample, ABS(p.price_qepik-?) LIMIT 4`, [p.category_id, p.id, p.price_qepik]))).map(publicProduct);
     return { body: { product: publicProduct(p), specs, seller: { ...seller, ...await reviews.sellerStars(seller.id) }, similar, reviews: await reviews.ofProduct(p.id) } };
   });
 
@@ -586,16 +595,17 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
   });
 
   // --- cart & checkout
-  r('POST', '/cart/quote', async ({ body }) => ({ body: await quote(body.items, body.pickupSellers || []) }));
+  r('POST', '/cart/quote', async ({ body, user }) => ({ body: await quote(body.items, body.pickupSellers || [], user) }));
   r('POST', '/checkout', async ({ body, user }) => {
     const b = body.buyer || {};
     const buyerName = str(b, 'name', { min: 2, max: 80 });
     const phone = normPhone(b.phone); if (!PHONE.test(phone)) bad('invalid', 'phone');
     const method = oneOf(body, 'paymentMethod', ['card', 'cod']);
-    const q = await quote(body.items, body.pickupSellers || []);
+    if (method === 'card' && payment.name === 'none') bad('no_cards', 'paymentMethod');
+    const q = await quote(body.items, body.pickupSellers || [], user);
     const allPickup = q.groups.length > 0 && q.groups.every((g) => g.delivery_method === 'pickup'); // nothing to deliver: no address needed
     const city = str(b, 'city', { max: 60, optional: allPickup }); const address = str(b, 'address', { min: 5, max: 200, optional: allPickup });
-    if (q.problems.length) throw Object.assign(new HttpError(409, 'cart_changed'), { extra: q });
+    if (q.problems.length) throw Object.assign(new HttpError(409, q.problems.some((x) => x.problem === 'sample') ? 'sample_goods' : 'cart_changed'), { extra: q });
     const result = await tx(async () => {
       const t = iso();
       const number = 'EM-' + now().toISOString().slice(2, 10).replace(/-/g, '') + '-' + randomToken(3).toUpperCase();

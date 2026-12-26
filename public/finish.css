@@ -321,3 +321,9 @@ body:has(.cab) .foot .legal{margin:0;padding:0;border:0}
 .tabbar a.on::before{border-radius:0 0 4px 4px}
 .cartfab{box-shadow:0 14px 30px -12px rgb(15 33 71/.6)}
 @media(prefers-reduced-motion:reduce){.cat7:hover,.spill:hover,.prod:hover{transform:none}}
+
+/* sample stores: marked, and nothing to press but the page itself */
+.tag.sample{background:var(--night);color:#fff;font-size:12px;padding:3px 9px}
+.disc.sample{background:var(--night);color:#fff}
+.prod .add.look{background:var(--soft2);color:var(--ink);text-decoration:none}
+.prod .add.look:hover{background:var(--soft);box-shadow:none}

@@ -30,7 +30,10 @@ test('hosted API', { skip: !PG && 'needs PostgreSQL (TEST_PG_URL)' }, async (t) 
     assert.equal((await call(h1, 'GET', '/catalog/products')).body.total, 65);
   });
   await t.test('an order from one person reaches the store on another device, and its status comes back', async () => {
-    const o = (await call(h1, 'POST', '/checkout', { items: [{ productId: 40, qty: 1 }], buyer: { name: 'Test Alıcı', phone: '+994501234567', city: 'Bakı', address: 'Test küçəsi 1' }, paymentMethod: 'cod' })).body;
+    const cart = { items: [{ productId: 40, qty: 1 }], buyer: { name: 'Test Alıcı', phone: '+994501234567', city: 'Bakı', address: 'Test küçəsi 1' }, paymentMethod: 'cod' };
+    assert.equal((await call(h1, 'POST', '/checkout', cart)).body.error, 'sample_goods'); // a passer-by can't order from a sample store
+    const me = (await call(h1, 'POST', '/demo/switch', { email: 'alici@demo.az' })).r.headers.get('set-cookie').split(';')[0];
+    const o = (await call(h1, 'POST', '/checkout', cart, { cookie: me })).body;
     const sw = await call(h2, 'POST', '/demo/switch', { email: 'satici3@demo.az' }); const set = sw.r.headers.get('set-cookie');
     assert.match(set, /^sid=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=1209600$/); const cookie = set.split(';')[0];
     const so = (await call(h2, 'GET', '/seller/orders', null, { cookie })).body.find((x) => x.number === o.number); assert.ok(so);
@@ -59,6 +62,21 @@ test('hosted API', { skip: !PG && 'needs PostgreSQL (TEST_PG_URL)' }, async (t) 
     const back = await get(await sid('admin@demo.az')); assert.equal(back.status, 200); assert.equal(back.headers.get('cache-control'), 'private, no-store'); assert.match(back.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''V%C3%96EN%20s/);
     assert.ok(Buffer.from(await back.arrayBuffer()).equals(pdf)); assert.equal((await get(await sid('satici1@demo.az'))).status, 404);
     assert.equal((await call(h1, 'POST', '/checkout', { x: 'y'.repeat(2.1e6) })).status, 413);
+  });
+  await t.test('the live settings, switched on in a test only: own tables, no sample orders, no switch, cash only, a real administrator', async () => {
+    const { LIVE } = await import('../supabase/functions/api/config.js'); assert.deepEqual(Object.keys(ENVIRONMENTS), ['preview']); // not on for the real site
+    const live = schema + '_live'; await adminSql.unsafe(pgSchema(SCHEMA, live)); const secrets = { LIVE_ADMIN_EMAIL: 'Sahib@Example.com', LIVE_ADMIN_PASSWORD: 'uzun-admin-parolu' };
+    const h = makeHandler({ postgres, dbUrl: PG, vercel: VERCEL, environments: { ...ENVIRONMENTS, production: { ...LIVE, schema: live } }, schema, files, secret: (k) => secrets[k], fetchKeys: async () => ({ keys: [jwk] }) });
+    try {
+      const gate = await token({ environment: 'production' }), at = (method, path, body, over = {}) => call(h, method, path, body, { gate, head: { 'x-lm-ip': '10.0.0.7' }, ...over });
+      const home = (await at('GET', '/catalog/home')).body; assert.equal(home.samples, 65); assert.ok(home.sellers.every((s) => s.sample));
+      assert.equal((await adminSql.unsafe(`SELECT COUNT(*)::int AS n FROM ${live}.orders`))[0].n, 0); assert.ok((await adminSql.unsafe(`SELECT COUNT(*)::int AS n FROM ${schema}.orders`))[0].n > 0);
+      assert.equal((await at('POST', '/demo/switch', { email: 'alici@demo.az' })).status, 404);
+      assert.equal((await at('POST', '/checkout', { items: [{ productId: 40, qty: 1 }], buyer: { name: 'Test Alıcı', phone: '+994501234567', city: 'Bakı', address: 'Test küçəsi 1' }, paymentMethod: 'cod' })).body.error, 'sample_goods');
+      for (const [email, password, portal, status] of [['sahib@example.com', 'uzun-admin-parolu', 'admin', 200], ['admin@demo.az', 'demo1234', 'admin', 401], ['satici1@demo.az', 'locked$', 'seller', 401]]) assert.equal((await at('POST', '/auth/login', { email, password, portal })).status, status);
+      assert.equal((await adminSql.unsafe(`SELECT COUNT(*)::int AS n FROM ${live}.users WHERE role='admin'`))[0].n, 1);
+      assert.equal((await call(h, 'GET', '/catalog/home')).status, 200); // the test address still answers from its own tables
+    } finally { await h.close(); await adminSql.unsafe(`DROP SCHEMA ${live} CASCADE`); }
   });
   await t.test('too many attempts from one address', async () => {
     const rs = []; for (let i = 0; i < 65; i++) rs.push((await call(h1, 'GET', '/orders/EM-000000-00000' + i, null, { head: { 'x-lm-ip': '10.0.0.9' } })).status);

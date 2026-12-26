@@ -178,7 +178,8 @@ const SELLERS = [
 
 // passwords: a map email -> stored PBKDF2 hash (each account its own password), or one plain `password` for tests.
 // An account with neither gets a hash that never matches, so it cannot sign in until a password is set.
-export async function seed(db, { password = null, hashes = {}, iterations = 120000 } = {}) {
+// admin: false leaves the sample administrator out (the live shop has a real one).
+export async function seed(db, { password = null, hashes = {}, iterations = 120000, admin = true } = {}) {
   const t = new Date().toISOString();
   await db.exec('BEGIN');
   try {
@@ -192,7 +193,7 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
     // seller terms chosen 19 Dec 2026: rate per category, 10% for anything else
     for (const [slug, bps] of [['gunes', 400], ['kabel', 500], ['avtomat', 600], ['aletler', 800], ['olcu', 900], ['rozetka', 1000], ['montaj', 1000], ['isiq', 1200]])
       await db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('category', (SELECT id FROM categories WHERE slug=?), ?)", [slug, bps]);
-    const users = [['admin@demo.az', 'Platforma admini', 'admin', '+994500000001'], ['alici@demo.az', 'Rəşad Məmmədov', 'buyer', '+994501234567'],
+    const users = [...(admin ? [['admin@demo.az', 'Platforma admini', 'admin', '+994500000001']] : []), ['alici@demo.az', 'Rəşad Məmmədov', 'buyer', '+994501234567'],
       ...SELLERS.map((s, i) => [`satici${i + 1}@demo.az`, s[0] + ' sahibi', 'seller', s[5]])];
     const ids = {};
     for (const [email, name, role, phone] of users) {

@@ -8,4 +8,4 @@ const own = { url: env('SUPABASE_URL'), key: JSON.parse(env('SUPABASE_SECRET_KEY
 const files = documentStorage(own), backups = documentStorage({ ...own, bucket: 'backups', replace: true });
 // deno-lint-ignore no-explicit-any
 const later = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil(p);
-Deno.serve(makeHandler({ postgres, dbUrl: env('SUPABASE_DB_URL'), vercel: VERCEL, environments: ENVIRONMENTS, files, backups, sendMail: brevoMailer({ key: env('BREVO_API_KEY') }), later }));
+Deno.serve(makeHandler({ postgres, dbUrl: env('SUPABASE_DB_URL'), vercel: VERCEL, environments: ENVIRONMENTS, files, backups, secret: env, sendMail: brevoMailer({ key: env('BREVO_API_KEY') }), later }));
