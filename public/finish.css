@@ -28,7 +28,7 @@ tbody tr:hover td{background:#F8FAFD}
 .top{background:#fff;box-shadow:0 1px 0 var(--line);border-bottom:0}
 .search{background:#fff;border-color:#CDD5E1}
 .search:hover{border-color:#AEB9CA}
-.search button{border-radius:var(--r3)}
+.top .logo .tagl{display:none}
 .nav .cartpill,.nav .login{border-color:#CDD5E1}
 .nav .me{box-shadow:inset 0 0 0 1px var(--brandLine)}
 
@@ -43,7 +43,7 @@ tbody tr:hover td{background:#F8FAFD}
 .hero7 .btn.night{background:rgb(255 255 255/.12);border-color:rgb(255 255 255/.34)}
 .hero7 .btn.night:hover{background:rgb(255 255 255/.2)}
 @media(max-width:599px){.hero7{margin:0 -16px;border-radius:0 0 24px 24px}.hero7 .hcopy{padding:0 20px 28px}.hero7 h1{font-size:31px;line-height:1.12}
- #view:has(>.hero7){padding-top:0}.hero7 .actions .btn{flex:1 1 0;padding:0 12px}}
+ #view:has(>.hero7){padding-top:0}.hero7 .actions .btn{flex:1 1 auto;padding:0 14px}}
 @media(min-width:900px){
  .hero7{display:flex;align-items:center;min-height:468px}
  .hero7 .hpic{position:absolute;inset:0 0 0 34%;min-height:0}
@@ -90,7 +90,7 @@ tbody tr:hover td{background:#F8FAFD}
 .prod .meta{margin:4px 0 14px}
 .prod .add{margin-top:auto}
 .old{text-decoration-color:#98A2B5}
-@media(max-width:699px){.prod .pbody{padding:10px 12px 12px}.prod .ptitle{font-size:14px;line-height:1.35}.prod .price{font-size:18px}.disc{top:8px;left:8px;padding:6px 8px}.chip3d{top:8px;right:8px}.prod .meta{margin-bottom:10px}}
+@media(max-width:699px){.prod .pbody{padding:10px 12px 12px}.prod .ptitle{font-size:14px;line-height:1.35;-webkit-line-clamp:3}.prod .price{font-size:18px}.disc{top:8px;left:8px;padding:6px 8px}.chip3d{top:8px;right:8px}.prod .meta{margin-bottom:10px}}
 
 /* ------------------------------------------------ home: two panels with real photos, stores */
 .panel7{position:relative;overflow:hidden;isolation:isolate;border-radius:20px;padding:22px}
@@ -172,9 +172,12 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .gt{min-height:0;flex:none;width:84px;padding:6px 6px 8px;gap:4px;border-radius:12px;font-size:11.5px;overflow-wrap:break-word}
 .gt .thumb,.gt .gi{width:52px;height:52px}
 .gt.on{box-shadow:0 0 0 1px var(--brand)}
-.gt.info{flex:1 1 104px;width:auto;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;padding:8px 10px;font:500 13px/1.3 var(--text);color:var(--ink);background:#fff;border:1px solid var(--line)}
+.gt.info{flex:1 1 130px;overflow-wrap:normal;width:auto;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;padding:8px 10px;font:500 13px/1.3 var(--text);color:var(--ink);background:#fff;border:1px solid var(--line)}
 .gt.info .gi{width:36px;height:36px;border-radius:50%;background:var(--brandSoft);flex:none}
 .gt.info .gi .ic{width:18px;height:18px;color:var(--brand)}
+/* one picture and no 3D view: nothing to switch between; on phones the switch on the picture itself is enough */
+.gthumbs:not(:has([data-gt="3d"])) .gt[data-gt]{display:none}
+@media(max-width:699px){.gt[data-gt]{display:none}}
 @media(min-width:960px){.pp7{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:36px}}
 .pinfo h1{font-weight:700;font-size:clamp(23px,2.7vw,32px);line-height:1.2;letter-spacing:-.02em;margin:6px 0 14px}
 .spills span{background:#fff;border:1px solid var(--line);color:var(--mute)}
@@ -210,6 +213,10 @@ body:has(.cab) .wafab,body:has(.authx) .wafab{display:none!important}
 .steps span::before{height:6px}
 .ocard{padding:20px}
 .pay{border-radius:20px}
+/* an order inside the buyer's list: one frame, the stores inside it on a soft ground */
+.cmain .card>.ocard{box-shadow:none;background:#FAFBFD;padding:16px}
+.cmain .card>.summary{border:0;box-shadow:none;padding:14px 2px 0;background:none;position:static}
+.cmain .card>.top2+.actions{margin-top:10px}
 .track8{max-width:460px}
 
 /* ------------------------------------------------ sign-in: photo with the reasons beside the form */
