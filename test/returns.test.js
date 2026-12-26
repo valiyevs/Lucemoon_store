@@ -51,7 +51,13 @@ test('returns', async (t) => {
     assert.equal((await balance()).available, b0.available + o.so.commission_qepik); await books();
   });
 
+  await t.test('the store is paid only after the days for returning are over', async () => {
+    const b = await balance(); const o = await order(); shift += 13.9 * day; await relog(); assert.ok((await o.see(me)).returnable); const b1 = await balance(); assert.ok(b1.pending > 0);
+    shift += 0.2 * day; await relog(); assert.equal((await o.see(me)).returnable, undefined); const b2 = await balance(); assert.equal(b2.pending, 0); assert.ok(b2.available > b1.available && b2.available > b.available);
+  });
+
   await t.test('money asked back is not paid out, and a paid-out sale is taken from the next ones', async () => {
+    assert.equal((await call('PUT', '/admin/settings', { default_commission_bps: 1000, hold_days: 7 }, adm)).status, 200); // a shorter hold set by the admin
     const o = await order(); shift += 8 * day; await relog(); const b0 = await balance(); assert.ok(b0.available > 0);
     const id = (await o.ask([{ id: o.items[0].id, qty: 3 }])).body.id; const x = await q('SELECT * FROM order_returns WHERE id=?', [id]); const net = x.amount_qepik - x.commission_qepik;
     let b = await balance(); assert.deepEqual([b.held, b.available], [net, b0.available - net]);

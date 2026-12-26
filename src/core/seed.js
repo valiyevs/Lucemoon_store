@@ -182,7 +182,7 @@ export async function seed(db, { password = null, hashes = {}, iterations = 1200
   const t = new Date().toISOString();
   await db.exec('BEGIN');
   try {
-    await db.run("INSERT INTO settings (key, value) VALUES ('hold_days','7'), ('vat_bps','1800')");
+    await db.run("INSERT INTO settings (key, value) VALUES ('hold_days','14'), ('vat_bps','1800')");
     await db.run("INSERT INTO commission_rules (scope, ref_id, pct_bps) VALUES ('default', NULL, 1000)");
     for (const [i, [slug, name, icon, attrs]] of CATS.entries()) {
       const cid = Number((await db.run('INSERT INTO categories (slug, name, icon, sort) VALUES (?,?,?,?)', [slug, name, icon, i])).lastInsertRowid);

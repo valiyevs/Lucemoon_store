@@ -273,7 +273,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       if (to === 'cancelled' && so.status === 'pending_payment' && !await db.get("SELECT 1 FROM seller_orders WHERE order_id=? AND status='pending_payment'", [so.order_id]))
         await db.run("UPDATE payments SET status='failed', updated_at=? WHERE order_id=? AND status='pending'", [t, so.order_id]);
       if (to === 'delivered') {
-        const availableAt = iso(addDays(now(), await settingInt('hold_days', 7)));
+        const availableAt = iso(addDays(now(), await settingInt('hold_days', 14)));
         if (so.payment_method === 'card') {
           const gross = so.items_qepik + so.delivery_fee_qepik;
           await ledger('sale', [
@@ -300,7 +300,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     }, 'order:' + ref.order_id);
   }
   async function sweepCompleted() {
-    const cutoff = iso(addDays(now(), -await settingInt('hold_days', 7)));
+    const cutoff = iso(addDays(now(), -await settingInt('hold_days', 14)));
     for (const so of await db.all("SELECT id FROM seller_orders WHERE status='delivered' AND delivered_at <= ?", [cutoff])) {
       if (!(await db.run("UPDATE seller_orders SET status='completed', updated_at=? WHERE id=? AND status='delivered'", [iso(), so.id])).changes) continue;
       await db.run('INSERT INTO seller_order_events (seller_order_id, from_status, to_status, actor, created_at) VALUES (?,?,?,?,?)', [so.id, 'delivered', 'completed', 'system', iso()]);
@@ -910,7 +910,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
       LEFT JOIN seller_orders so ON so.id=le.seller_order_id LEFT JOIN orders o ON o.id=so.order_id
       WHERE le.account='seller_payable' AND le.seller_id=? ORDER BY le.id DESC LIMIT 200`, [seller.id])).map((e) => ({ ...e, amount_qepik: -e.amount_qepik }));
     const commission = (await db.get(`SELECT COALESCE(SUM(commission_qepik),0) AS v FROM seller_orders WHERE seller_id=? AND status IN ('delivered','completed')`, [seller.id])).v - (await db.get("SELECT COALESCE(SUM(x.commission_qepik),0) AS v FROM order_returns x JOIN seller_orders so ON so.id=x.seller_order_id WHERE so.seller_id=? AND x.status='refunded'", [seller.id])).v;
-    return { body: { balance: await sellerBalance(seller.id), entries, commission_total: commission, hold_days: await settingInt('hold_days', 7),
+    return { body: { balance: await sellerBalance(seller.id), entries, commission_total: commission, hold_days: await settingInt('hold_days', 14),
       payouts: await db.all('SELECT * FROM payouts WHERE seller_id=? ORDER BY id DESC', [seller.id]), commission_bps: await resolveCommissionBps(db, seller.id, null) } };
   });
   r('GET', '/seller/store', { seller: 'orders:read' }, async ({ seller }) => ({ body: await storeFor(seller) }));
@@ -1083,7 +1083,7 @@ export function createApp({ db, payment = new MockPaymentProvider(), now = () =>
     await audit(user.id, 'category.add_attribute', 'category', c.id, { key, type });
     return { status: 201, body: { ok: true } };
   });
-  r('GET', '/admin/settings', { admin: true }, async () => ({ body: { default_commission_bps: (await db.get("SELECT pct_bps FROM commission_rules WHERE scope='default'")).pct_bps, hold_days: await settingInt('hold_days', 7), vat_bps: await settingInt('vat_bps', 1800) } }));
+  r('GET', '/admin/settings', { admin: true }, async () => ({ body: { default_commission_bps: (await db.get("SELECT pct_bps FROM commission_rules WHERE scope='default'")).pct_bps, hold_days: await settingInt('hold_days', 14), vat_bps: await settingInt('vat_bps', 1800) } }));
   r('PUT', '/admin/settings', { admin: true }, async ({ body, user }) => {
     const bps = int(body, 'default_commission_bps', { max: 5000 }); const hold = int(body, 'hold_days', { max: 60 });
     await db.run("UPDATE commission_rules SET pct_bps=? WHERE scope='default'", [bps]);
