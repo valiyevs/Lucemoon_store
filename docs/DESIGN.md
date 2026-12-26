@@ -86,3 +86,10 @@ Rebuilt to match Shahin's Stitch screens (home, catalog with filters, product, c
 - Buyer, seller and admin cabinets are separate: own address, own sign-in page, own session (`sessions.portal`). The server accepts a cabinet's routes only with that cabinet's session and answers 401 with the cabinet name, so the client opens the right sign-in.
 - All three cabinets share one shell: navy sidebar (desktop) or a scrolling tab row (phone), with Parol and Çıxış at the end.
 - Sign-in pages: one card per cabinet, coloured top edge (buyer blue, seller amber, admin navy), show/hide password button.
+
+## Finish (26 Dec 2026)
+- `public/finish.css` loads after `style.css` and polishes the current design; colours, layout order and product pictures stay the same. Removing its link in `index.html` brings the earlier look back, apart from the small template changes below.
+- The site's own photos (`tools/scenes.json`) now also open each category page, stand behind the two home panels and beside the buyer and seller sign-in.
+- Product page: price, quantity and "Səbətə at" sit in one card (`.buy8`); the seller block no longer repeats the price.
+- Cabinets on phones: order and product rows are compact two-line rows instead of squeezed tables; the category list in admin is visible again.
+- Purple left over from an early version is gone; borders of inputs are stronger.
